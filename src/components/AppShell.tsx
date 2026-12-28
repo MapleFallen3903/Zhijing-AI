@@ -3,34 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  LayoutDashboard,
-  CalendarRange,
-  MessageSquareText,
-  NotebookPen,
-  ClipboardCheck,
-  ChartColumn,
-  Settings,
-  Users,
-  ShieldCheck,
-  LogOut,
-  Menu,
-  X,
-} from "lucide-react";
+import { ExternalLink, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import type { SessionUser } from "@/lib/types";
 import { api } from "@/lib/client";
 import { Brand } from "./Brand";
 
-const STUDENT_NAV = [
-  { href: "/dashboard", label: "学习概览", icon: LayoutDashboard },
-  { href: "/plan", label: "学习计划", icon: CalendarRange },
-  { href: "/tutor", label: "AI 辅导", icon: MessageSquareText },
-  { href: "/mistakes", label: "错题本", icon: NotebookPen },
-  { href: "/quizzes", label: "测验测评", icon: ClipboardCheck },
-  { href: "/reports", label: "学情报告", icon: ChartColumn },
-];
-
-const MENTOR_NAV = [{ href: "/mentor", label: "学生学情", icon: Users }];
+const ADMIN_NAV = [{ href: "/admin", label: "管理后台", icon: ShieldCheck }];
 
 export default function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -38,13 +16,8 @@ export default function AppShell({ user, children }: { user: SessionUser; childr
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const items = [
-    ...(user.role === "student" ? STUDENT_NAV : MENTOR_NAV),
-    ...(user.isAdmin ? [{ href: "/admin", label: "管理后台", icon: ShieldCheck }] : []),
-    { href: "/settings", label: "设置", icon: Settings },
-  ];
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
-  const homeHref = user.role === "student" ? "/dashboard" : "/mentor";
+  const homeHref = "/admin";
 
   async function logout() {
     setLoggingOut(true);
@@ -65,7 +38,7 @@ export default function AppShell({ user, children }: { user: SessionUser; childr
         </Link>
       </div>
       <nav className="flex-1 space-y-1 px-3">
-        {items.map((it) => {
+        {ADMIN_NAV.map((it) => {
           const Icon = it.icon;
           const active = isActive(it.href);
           return (
@@ -83,6 +56,14 @@ export default function AppShell({ user, children }: { user: SessionUser; childr
             </Link>
           );
         })}
+        <Link
+          href="/"
+          onClick={() => setOpen(false)}
+          className="group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
+        >
+          <ExternalLink size={18} className="text-slate-500 group-hover:text-slate-300" />
+          返回官网首页
+        </Link>
       </nav>
       <div className="m-3 rounded-2xl bg-white/5 p-3">
         <div className="flex items-center gap-3">
@@ -91,10 +72,7 @@ export default function AppShell({ user, children }: { user: SessionUser; childr
           </span>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium text-white">{user.displayName}</div>
-            <div className="truncate text-xs text-slate-400">
-              {user.role === "student" ? `${user.grade ?? ""}学生` : "家长 / 老师"}
-              {user.isAdmin ? " · 管理员" : ""}
-            </div>
+            <div className="truncate text-xs text-slate-400">平台管理员</div>
           </div>
           <button
             onClick={logout}

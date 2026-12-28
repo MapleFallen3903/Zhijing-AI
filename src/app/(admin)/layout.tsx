@@ -5,6 +5,6 @@ import AppShell from "@/components/AppShell";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!user.isAdmin) redirect(user.role === "student" ? "/dashboard" : "/mentor");
+  if (!user.isAdmin) redirect("/");
   return <AppShell user={user}>{children}</AppShell>;
 }

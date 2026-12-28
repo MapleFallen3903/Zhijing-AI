@@ -133,7 +133,18 @@ check("普通用户调用内测发号接口被拒绝（403）", (await student.p
 check("未登录调用内测发号接口返回 401", (await anon.post("/api/admin/users", { username: "evil2_" + suffix, password: "pass123456" })).status === 401);
 check("未登录访问用量总览返回 401", (await anon.get("/api/admin/overview")).status === 401);
 const adminPageStu = await student.get("/admin");
-check("普通用户访问 /admin 被重定向到 /dashboard", adminPageStu.status >= 300 && adminPageStu.status < 400 && String(adminPageStu.headers.get("location") || "").includes("/dashboard"), `${adminPageStu.status} ${adminPageStu.headers.get("location")}`);
+{
+  const loc = String(adminPageStu.headers.get("location") || "");
+  let locPath = loc;
+  try {
+    locPath = new URL(loc, BASE).pathname;
+  } catch {}
+  check(
+    "普通用户访问 /admin 被重定向回官网首页",
+    adminPageStu.status >= 300 && adminPageStu.status < 400 && locPath === "/",
+    `${adminPageStu.status} ${loc}`
+  );
+}
 
 const ov0 = await admin.get("/api/admin/overview");
 check(
@@ -427,29 +438,40 @@ try {
   await shot("artifacts/ui/32-admin-env-locked-mobile.png");
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 
-  // ---------- 2b. 普通用户视角：设置页没有任何 AI 配置，也不出现管理后台入口 ----------
+  // ---------- 2b. 普通用户视角：网页端仅展示官网，没有任何 AI 配置或管理后台入口 ----------
   await loginAs(student.cookie);
-  await nav("/settings");
-  await waitFor("普通用户设置页加载", textIs("我的邀请码"), 20000);
+  await nav("/admin");
+  await waitFor(
+    "普通用户访问 /admin 被重定向回官网首页",
+    `location.pathname === "/" && document.body && document.body.innerText.includes("下载知径 Android 客户端")`,
+    20000
+  );
   await sleep(400);
-  const stText = await evalJS("document.body.innerText");
-  check("普通用户设置页展示个人资料与我的邀请码", stText.includes("个人资料") && stText.includes("昵称") && stText.includes("我的邀请码"));
-  const banned = ["AI 接口", "API Key", "接口地址", "测试连接", "保存配置", "已由平台统一配置", "大模型", "去设置页配置"];
-  check("普通用户设置页不包含任何 AI 配置 / 平台密钥信息", !banned.some((s) => stText.includes(s)), banned.filter((s) => stText.includes(s)).join("|"));
-  check("普通用户侧边栏没有管理后台入口", !stText.includes("管理后台") && !stText.includes("管理员"));
+  const homeText = await evalJS("document.body.innerText");
+  check("普通用户访问 /admin 被重定向回官网首页", (await evalJS("location.pathname")) === "/");
+  const banned = ["AI 接口", "API Key", "接口地址", "测试连接", "保存配置", "已由平台统一配置", "大模型", "去设置页配置", "平台 AI 接口"];
+  check("官网首页不包含任何 AI 配置 / 平台密钥信息", !banned.some((s) => homeText.includes(s)), banned.filter((s) => homeText.includes(s)).join("|"));
+  check(
+    "官网首页为普通用户展示下载引导且不出现管理后台入口",
+    homeText.includes("下载知径 Android 客户端") && homeText.includes("安装步骤") && !(await evalJS(`!!document.querySelector('a[href="/admin"]')`))
+  );
+  check(
+    "官网首页展示管理员登录入口（指向 /login）",
+    await evalJS(`!!document.querySelector('a[href="/login"]')`)
+  );
   const dm2 = await evalJS("({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })");
-  check("桌面端普通用户设置页无横向溢出", dm2.sw - dm2.cw <= 1, JSON.stringify(dm2));
-  await shot("artifacts/ui/33-settings-user.png");
+  check("桌面端官网首页无横向溢出", dm2.sw - dm2.cw <= 1, JSON.stringify(dm2));
+  await shot("artifacts/ui/33-landing-user.png", { fullPage: true, maxH: 4200 });
 
-  await nav("/plan");
-  await waitFor("计划页加载", `document.body && document.body.innerText.length > 60`, 20000);
-  await sleep(500);
-  const planText = await evalJS("document.body.innerText");
-  check("普通用户学习计划页不出现未就绪 / 配置提示", planText.includes("学习计划") && !planText.includes("暂未就绪") && !planText.includes("还没有配置 AI 接口") && !planText.includes("去设置页配置"), planText.slice(0, 80));
-
-  await nav("/dashboard");
-  await waitFor("学习概览加载", textIs("今日任务"), 20000);
-  check("普通用户可直接进入学习概览（开箱即用）", await evalJS(textIs("今日任务")));
+  await nav("/login");
+  await waitFor("管理员登录页加载", textIs("管理员登录"), 20000);
+  await sleep(300);
+  const loginText = await evalJS("document.body.innerText");
+  check(
+    "普通用户访问 /login 只看到管理员登录页，并提示学生 / 家长 / 老师使用 Android 客户端",
+    loginText.includes("管理员登录") && loginText.includes("网页端仅保留产品介绍与管理后台") && loginText.includes("Android 客户端") && (await evalJS("location.pathname")) === "/login"
+  );
+  await shot("artifacts/ui/34-landing-login.png");
 
   check("全程无 JS 异常与 console.error", consoleErrors.length === 0, consoleErrors.join(" | "));
   check("全程无 4xx/5xx 网络响应", netErrors.length === 0, netErrors.join(" | "));

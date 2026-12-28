@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     template: "%s · 知径",
   },
   description:
-    "为高中生提供 AI 全程学习计划生成、每日学习辅导、错题本与测验测评、学情追踪报告，让家长和老师也能科学陪伴。",
+    "知径是一款面向高中生的 AI 学习规划与辅导 Android 应用：AI 全程学习计划、每日辅导、错题本与测验、学情报告，让家长和老师也能科学陪伴。",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

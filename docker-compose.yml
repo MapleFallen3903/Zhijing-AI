@@ -3,7 +3,7 @@
 # 用法（在项目根目录）：
 #   1. 按需创建 .env，填写 DOMAIN=你的域名（无域名可不填，直接用 http://服务器IP 访问）
 #   2. docker compose up -d --build
-#   3. 浏览器打开 http://服务器IP 或 https://你的域名，注册第一个账号（自动成为管理员）
+#   3. 浏览器打开 http://服务器IP 或 https://你的域名，注册第一个账号（自动成为管理员；网页端已无注册页，可用 POST /api/auth/register 或在 App 注册），再用该账号在 /login 登录管理后台
 #
 # 数据保存在宿主机 ./data/app.db（挂载到容器 /app/data），备份在 ./data/backups/
 # 详见 DEPLOY.md

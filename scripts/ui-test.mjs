@@ -1,5 +1,7 @@
 // 基于无头 Edge + CDP 的真实浏览器端到端 UI 测试（不依赖任何第三方包，Node 22+ 内置 WebSocket）
-// 用法：先启动 mock-ai（8787）与 Next 服务（E2E_BASE 默认 http://127.0.0.1:3100），再运行 node scripts/ui-test.mjs
+// 覆盖网页端改造后的界面：官网落地页（产品介绍 + Android 下载引导）、协议 / 隐私页、
+// 管理员登录（普通账号被拒绝）、管理后台（平台 AI 配置、内测发号、用量统计）、移动端响应式。
+// 用法：先启动 mock-ai（8787）与一个使用全新 DATA_DIR 的 Next 服务（E2E_BASE 默认 http://127.0.0.1:3100），再运行 node scripts/ui-test.mjs
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -168,11 +170,9 @@ async function waitFor(desc, jsExpr, timeout = 15000) {
 
 const textIs = (s) => `document.body && document.body.innerText.includes(${JSON.stringify(s)})`;
 const waitText = (s, timeout = 15000) => waitFor(`文本「${s}」`, textIs(s), timeout);
-const waitTextGone = (s, timeout = 15000) => waitFor(`文本消失「${s}」`, `!(${textIs(s)})`, timeout);
 const waitPath = (re, timeout = 15000) => waitFor(`路径 ${re}`, `(${re}).test(location.pathname)`, timeout);
-const waitUrl = (re, timeout = 15000) => waitFor(`URL ${re}`, `(${re}).test(location.href)`, timeout);
 
-// 在可见元素中查找文本精确/包含匹配并点击；scope 为可选的容器选择器
+// 在可见元素中查找文本精确/包含匹配并点击
 async function clickText(text, { exact = true, prefer = "button,a,[role=button],label" } = {}) {
   const js = `(() => {
     const pick = ${JSON.stringify(prefer)}.split(',').join(',');
@@ -197,47 +197,6 @@ async function clickText(text, { exact = true, prefer = "button,a,[role=button],
   const ok = await evalJS(js);
   if (!ok) throw new Error(`未找到可点击元素：${text}`);
   await sleep(120);
-}
-
-// 模态框内点击（Modal 结构：fixed inset-0 z-50）；prefix=true 时按前缀匹配（如「数学薄弱」）
-async function clickInModal(text, { exact = true, prefix = false } = {}) {
-  const js = `(() => {
-    const modals = [...document.querySelectorAll('div.fixed.inset-0')];
-    if (!modals.length) return false;
-    const modal = modals[modals.length - 1];
-    const els = [...modal.querySelectorAll('button,a,[role=button],label')].filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    });
-    const t = ${JSON.stringify(text)};
-    const exact = ${exact};
-    const prefix = ${prefix};
-    const matched = els.filter((el) => {
-      const s = (el.innerText || el.textContent || '').trim();
-      if (prefix) return s.startsWith(t);
-      return exact ? s === t : s.includes(t);
-    });
-    if (!matched.length) return false;
-    matched.sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length);
-    matched[0].scrollIntoView({ block: 'center' });
-    matched[0].click();
-    return true;
-  })()`;
-  const ok = await evalJS(js);
-  if (!ok) throw new Error(`模态框内未找到：${text}`);
-  await sleep(120);
-}
-
-async function closeModal() {
-  const ok = await evalJS(`(() => {
-    const modals = [...document.querySelectorAll('div.fixed.inset-0')];
-    if (!modals.length) return false;
-    const b = modals[modals.length - 1].querySelector('button[aria-label="关闭"]');
-    if (b) { b.click(); return true; }
-    return false;
-  })()`);
-  await sleep(250);
-  return ok;
 }
 
 async function setValue(selector, value) {
@@ -269,10 +228,21 @@ async function shot(name, { fullPage = false, maxH = 4200 } = {}) {
   console.log(`    [截图] ${name}`);
 }
 
+async function apiCall(method, p, body, token) {
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(BASE + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const ct = res.headers.get("content-type") || "";
+  const data = ct.includes("application/json") ? await res.json() : await res.text();
+  return { status: res.status, data };
+}
+
 const ts = Date.now().toString().slice(-6);
-const STU_USER = "ui_stu_" + ts;
-const MEN_USER = "ui_men_" + ts;
-let inviteCode = "";
+const ADMIN_USER = "ui_adm_" + ts;
+const STUDENT_USER = "ui_stu_" + ts;
+const BETA_USER = "ui_beta_" + ts;
+let studentToken = "";
 
 async function step(name, fn) {
   console.log(`\n== ${name} ==`);
@@ -290,18 +260,51 @@ async function step(name, fn) {
 }
 
 async function main() {
+  // 通过接口准备账号：首位注册用户自动成为平台管理员；再注册一位普通学生（用于验证普通账号不能登录网页端 + 模拟 App 产生 AI 用量）
+  const adminReg = await apiCall("POST", "/api/auth/register", {
+    username: ADMIN_USER,
+    password: "pass123456",
+    role: "student",
+    displayName: "站长",
+    grade: "高三",
+  });
+  check("（准备）首位注册账号自动成为平台管理员", adminReg.status === 200 && adminReg.data.isAdmin === true && adminReg.data.user?.isAdmin === true, JSON.stringify(adminReg.data));
+  const stuReg = await apiCall("POST", "/api/auth/register", {
+    username: STUDENT_USER,
+    password: "pass123456",
+    role: "student",
+    displayName: "小知",
+    grade: "高二",
+  });
+  studentToken = stuReg.data?.token || "";
+  check(
+    "（准备）注册普通学生账号（非管理员，返回 Bearer Token）",
+    stuReg.status === 200 && stuReg.data.isAdmin === false && /^[a-f0-9]{64}$/.test(studentToken),
+    JSON.stringify({ status: stuReg.status, isAdmin: stuReg.data?.isAdmin })
+  );
+
   await connect();
   await nav(BASE + "/");
 
-  // ---------- 1. 落地页 ----------
-  await step("落地页渲染", async () => {
+  // ---------- 1. 官网落地页（产品介绍 + Android 下载引导） ----------
+  await step("官网落地页渲染与下载引导", async () => {
     await waitText("把每一天的学习");
     const t = await evalJS("document.body.innerText");
-    check("落地页包含主标题与两个角色入口", t.includes("我是学生，开始规划") && t.includes("我是家长 / 老师"));
+    check("落地页包含主标题与 Android 客户端下载 CTA", t.includes("下载 Android 客户端") && (await evalJS(`document.querySelectorAll('a[href="#download"]').length >= 2`)));
+    check("落地页包含下载区块、安装步骤与版本信息", await evalJS(`!!document.querySelector("section#download")`) && t.includes("下载知径 Android 客户端") && t.includes("安装步骤") && t.includes("当前版本：v1.0.0 内测版"));
+    check("未配置安装包地址时显示「安装包即将发布」内测提示（无死链）", t.includes("安装包即将发布") && t.includes("Android 版正在内测中") && !(await evalJS(`!!document.querySelector('a[href=""], a[download]')`)));
+    check("下载引导说明允许未知来源安装与账号发放方式", t.includes("允许安装未知应用") && t.includes("使用平台管理员发放的用户名和初始密码登录"));
+    check("落地页展示四大核心功能与双端协同（学生 / 家长老师均在 Android 客户端使用）", t.includes("四位一体的 AI 学习闭环") && t.includes("学生专注学，家长老师看得懂") && (await evalJS(`[...document.querySelectorAll('a[href="#download"]')].filter((a) => a.innerText.includes('在 Android 客户端使用')).length === 2`)));
+    check("落地页不再出现注册入口与已下线的学生端链接", !t.includes("免费注册") && !(await evalJS(`!!document.querySelector('a[href^="/register"]') || !!document.querySelector('a[href="/dashboard"]') || !!document.querySelector('a[href="/settings"]')`)));
+    check(
+      "未登录时落地页提供「管理员登录」入口且不显示管理后台入口",
+      t.includes("管理员登录") && (await evalJS(`!!document.querySelector('a[href="/login"]') && !document.querySelector('a[href="/admin"]')`))
+    );
     const overflow = await evalJS("document.documentElement.scrollWidth - document.documentElement.clientWidth");
     check("桌面端落地页无横向溢出", overflow <= 1, `overflowX=${overflow}`);
     check("落地页底部展示用户协议 / 隐私政策入口与 AI 提示", await evalJS(`!!document.querySelector('a[href="/terms"]') && !!document.querySelector('a[href="/privacy"]') && ${textIs("AI 生成内容仅供参考")}`));
-    await shot("01-landing.png");
+    await shot("01-landing.png", { fullPage: true, maxH: 6400 });
+
     // 公开的法律页面：用户协议 & 隐私政策
     await nav(BASE + "/terms");
     await waitText("用户协议", 12000);
@@ -325,61 +328,54 @@ async function main() {
     await waitText("把每一天的学习");
   });
 
-  // ---------- 2. 学生注册 ----------
-  await step("学生注册 → 引导页", async () => {
-    await nav(BASE + "/register?role=student");
-    await waitText("创建你的知径账号");
-    const regT = await evalJS("document.body.innerText");
-    check(
-      "注册页展示「注册即表示你已阅读并同意」及《用户协议》《隐私政策》链接",
-      regT.includes("注册即表示你已阅读并同意") && regT.includes("《用户协议》") && regT.includes("《隐私政策》") && (await evalJS(`!!document.querySelector('a[href="/terms"]') && !!document.querySelector('a[href="/privacy"]')`))
-    );
-    await setValue("#af-name", "小知");
-    await setValue("#af-username", STU_USER);
-    await setValue("#af-password", "pass123456");
-    await clickText("高二");
-    await shot("02-register.png");
-    await clickText("注册并开始规划");
-    await waitPath(/^\/onboarding$/, 15000);
-    await waitText("定制你的专属学习计划");
-    check("注册后进入引导页第 1 步", (await evalJS("location.pathname")) === "/onboarding");
-    check("引导页展示学情档案表单", await evalJS(textIs("所学科目")));
-    check("首位注册用户自动成为管理员（侧边栏出现管理后台入口）", (await evalJS(textIs("管理后台"))) && (await evalJS(textIs("管理员"))));
-    await shot("03-onboarding-step1.png", { fullPage: true });
-  });
-
-  // ---------- 3. 引导页第 1 步 → 第 2 步 ----------
-  await step("引导页：填写档案并进入确认步骤", async () => {
-    // 薄弱科目区：点第二个「数学」（第一个在「所学科目」区，已选中）
-    const weakOk = await evalJS(`(() => {
-      const btns = [...document.querySelectorAll('button')].filter((b) => b.innerText.trim() === '数学');
-      if (btns.length < 2) return false;
-      btns[btns.length - 1].click();
-      return true;
-    })()`);
-    check("可标记薄弱科目", weakOk);
-    await setValue("#pf-target", "冲刺一本线");
-    await clickText("1 个月后");
-    await setValue("#pf-notes", "周末上午学习效率高，希望多练数学函数题");
-    await clickText("下一步：确认生成");
-    await waitText("学情摘要");
+  // ---------- 2. 管理员登录页 ----------
+  await step("管理员登录页：仅对平台管理员开放", async () => {
+    await nav(BASE + "/login");
+    await waitText("管理员登录");
     const t = await evalJS("document.body.innerText");
-    check("确认页展示学情摘要（目标 / 科目 / 薄弱）", t.includes("冲刺一本线") && t.includes("薄弱") && t.includes("每天可用时间"));
-    check("平台未配置 AI 时提示「平台 AI 服务暂未就绪」且无用户级配置入口", t.includes("平台 AI 服务暂未就绪") && !t.includes("去设置页配置") && !t.includes("还没有配置 AI 接口"));
-    await shot("04-onboarding-step2.png", { fullPage: true });
+    check("登录页标题为「管理员登录」并说明网页端仅保留介绍与管理后台", t.includes("管理员登录") && t.includes("网页端仅保留产品介绍与管理后台"));
+    check("登录页引导学生 / 家长 / 老师使用 Android 客户端", t.includes("知径 Android 客户端") && t.includes("网页端不提供学习功能"));
+    check("登录页仅包含用户名与密码输入框，无注册表单", (await evalJS(`!!document.querySelector('#af-username') && !!document.querySelector('#af-password')`)) && !(await evalJS(`!!document.querySelector('#af-name') || !!document.querySelector('#af-new-grade')`)) && !t.includes("创建你的知径账号"));
+    check("登录页展示「登录即表示你已阅读并同意」及两个协议链接", t.includes("登录即表示你已阅读并同意") && (await evalJS(`!!document.querySelector('a[href="/terms"]') && !!document.querySelector('a[href="/privacy"]')`)));
+    const overflow = await evalJS("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    check("桌面端登录页无横向溢出", overflow <= 1, `overflowX=${overflow}`);
+    await shot("02-login.png");
   });
 
-  // ---------- 4. 管理后台：配置平台 AI（所有用户共用） ----------
-  await step("管理后台：配置平台 Mock AI、测试连接并保存", async () => {
-    await clickText("管理后台", { prefer: "a" });
-    await waitPath(/^\/admin$/, 10000);
-    await waitText("平台 AI 接口", 10000);
-    await waitFor("管理后台加载完成", textIs("用户与 AI 用量"), 10000);
+  // ---------- 3. 普通账号无法登录网页端 ----------
+  await step("普通学生账号登录网页端被拒绝并提示使用 Android 客户端", async () => {
+    await waitText("管理员登录");
+    await setValue("#af-username", STUDENT_USER);
+    await setValue("#af-password", "pass123456");
+    await clickText("登录管理后台");
+    await waitText("没有管理后台权限", 12000);
+    const t = await evalJS("document.body.innerText");
+    check("普通账号登录后停留在 /login 并显示无管理后台权限提示", (await evalJS("location.pathname")) === "/login" && t.includes("没有管理后台权限"));
+    check("提示文案说明网页端仅对平台管理员开放并引导使用 Android 客户端", t.includes("网页端仅对平台管理员开放") && t.includes("学生 / 家长 / 老师请使用知径 Android 客户端登录"));
+    await shot("03-login-denied.png");
+    await nav(BASE + "/admin");
+    await waitPath(/^\/login$/, 10000);
+    check("普通账号的网页端会话已立即注销（再访问 /admin 仍被要求登录）", (await evalJS("location.pathname")) === "/login");
+  });
+
+  // ---------- 4. 管理员登录 → 管理后台：配置平台 Mock AI ----------
+  await step("管理员登录 → 管理后台：配置平台 Mock AI、测试连接并保存", async () => {
+    await waitText("管理员登录");
+    await setValue("#af-username", ADMIN_USER);
+    await setValue("#af-password", "pass123456");
+    await clickText("登录管理后台");
+    await waitPath(/^\/admin$/, 15000);
+    await waitText("平台 AI 接口", 15000);
+    await waitFor("管理后台加载完成", textIs("用户与 AI 用量"), 15000);
+    check("管理员登录后进入 /admin 管理后台", (await evalJS("location.pathname")) === "/admin");
     const t0 = await evalJS("document.body.innerText");
+    check("管理后台侧边栏为管理员专用外壳（显示站长 / 平台管理员 / 返回官网首页）", t0.includes("站长") && t0.includes("平台管理员") && t0.includes("返回官网首页"));
+    check("管理后台侧边栏不再包含已下线的学生端 / 设置页导航", !(await evalJS(`!!document.querySelector('a[href="/dashboard"]') || !!document.querySelector('a[href="/settings"]') || !!document.querySelector('a[href="/tutor"]')`)));
     check("管理后台展示未配置提示、注册与额度、用量统计三块", t0.includes("尚未配置 AI 接口") && t0.includes("注册与额度") && t0.includes("用户与 AI 用量"));
     check("默认每日额度 50000 且注册开关为开启", (await evalJS("document.querySelector('#ad-limit').value")) === "50000" && (await evalJS("document.querySelector('#ad-reg-open').checked")) === true);
-    check("用量表展示管理员本人（小知 · 管理员）", t0.includes("小知") && t0.includes("管理员"));
-    await shot("05-admin-empty.png", { fullPage: true, maxH: 3200 });
+    check("注册与额度说明注册在 Android 客户端进行", t0.includes("当前任何人都可以在 Android 客户端注册学生 / 家长 / 老师账号"));
+    check("用量表展示管理员本人（站长 · 管理员）与已注册的普通学生（小知）", t0.includes("站长") && t0.includes("管理员") && t0.includes(`@${ADMIN_USER}`) && t0.includes("小知") && t0.includes(`@${STUDENT_USER}`));
+    await shot("04-admin-empty.png", { fullPage: true, maxH: 3400 });
     await setValue("#ad-base", "http://127.0.0.1:8787/v1");
     await setValue("#ad-key", "test-key");
     await setValue("#ad-model", "mock");
@@ -397,15 +393,14 @@ async function main() {
     await waitFor("刷新后仍为已配置", textIs("已配置 AI 接口：mock"), 8000);
     const t2 = await evalJS("document.body.innerText");
     check("刷新后台后仍显示已配置且密钥不回显明文", t2.includes("已配置 AI 接口：mock（密钥 ") && !t2.includes("test-key"), t2.slice(t2.indexOf("已配置 AI 接口"), t2.indexOf("已配置 AI 接口") + 60));
-    await shot("05-admin.png", { fullPage: true, maxH: 3200 });
+    await shot("05-admin.png", { fullPage: true, maxH: 3400 });
   });
 
-  // ---------- 4a. 管理后台：内测发号 ----------
-  const BETA_USER = "ui_beta_" + ts;
-  await step("管理后台：内测发号手动创建账号", async () => {
+  // ---------- 5. 管理后台：内测发号 ----------
+  await step("管理后台：内测发号手动创建账号（引导在 Android 客户端登录）", async () => {
     await waitText("内测发号", 8000);
     const t0 = await evalJS("document.body.innerText");
-    check("管理后台展示「内测发号」卡片与说明", t0.includes("内测发号") && t0.includes("由管理员在这里手动创建") && t0.includes("不会成为管理员"));
+    check("管理后台展示「内测发号」卡片与说明", t0.includes("内测发号") && t0.includes("由管理员在这里手动创建") && t0.includes("在知径 Android 客户端登录后即可直接使用"));
     check(
       "发号表单包含用户名 / 初始密码 / 昵称 / 身份 / 年级",
       await evalJS(`!!document.querySelector('#ad-new-username') && !!document.querySelector('#ad-new-password') && !!document.querySelector('#ad-new-name') && !!document.querySelector('#ad-new-role') && !!document.querySelector('#ad-new-grade')`)
@@ -415,11 +410,14 @@ async function main() {
     await setValue("#ad-new-name", "内测同学");
     await setValue("#ad-new-role", "student");
     await setValue("#ad-new-grade", "高二");
-    await shot("05b-admin-create-form.png", { fullPage: true, maxH: 3600 });
+    await shot("05b-admin-create-form.png", { fullPage: true, maxH: 3800 });
     await clickText("创建账号");
     await waitText(`已创建学生账号「${BETA_USER}」`, 10000);
     const t1 = await evalJS("document.body.innerText");
-    check("创建账号后显示成功提示（含用户名与交付说明）", t1.includes(`已创建学生账号「${BETA_USER}」，请把用户名和密码发给对方`));
+    check(
+      "创建账号后显示成功提示（含用户名与 Android 客户端登录说明）",
+      t1.includes(`已创建学生账号「${BETA_USER}」，请把用户名和密码发给对方`) && t1.includes("在知径 Android 客户端登录即可使用")
+    );
     check(
       "创建成功后清空用户名与初始密码输入框",
       (await evalJS(`document.querySelector('#ad-new-username').value`)) === "" && (await evalJS(`document.querySelector('#ad-new-password').value`)) === ""
@@ -434,7 +432,7 @@ async function main() {
       Array.isArray(betaRow) && betaRow[0].includes("内测同学") && betaRow[0].includes("@" + BETA_USER) && !betaRow[0].includes("管理员") && betaRow[1] === "学生 · 高二",
       JSON.stringify(betaRow)
     );
-    await shot("05c-admin-created.png", { fullPage: true, maxH: 3600 });
+    await shot("05c-admin-created.png", { fullPage: true, maxH: 3800 });
     // 身份切为家长 / 老师时隐藏年级选择
     await setValue("#ad-new-role", "mentor");
     await waitFor("切换为家长 / 老师后隐藏年级", `!document.querySelector('#ad-new-grade')`, 4000);
@@ -445,273 +443,29 @@ async function main() {
     await clickText("创建账号");
     await waitText("请填写用户名和密码", 8000);
     check("未填写用户名或密码时在表单下方显示错误提示", await evalJS(textIs("请填写用户名和密码")));
-    await shot("05d-admin-create-error.png", { fullPage: true, maxH: 3600 });
+    await shot("05d-admin-create-error.png", { fullPage: true, maxH: 3800 });
   });
 
-  // ---------- 4b. 设置页：只保留个人资料与邀请码 ----------
-  await step("设置页：只保留个人资料与邀请码，不再出现任何 AI 配置", async () => {
-    await nav(BASE + "/settings");
-    await waitText("我的邀请码", 12000);
-    inviteCode = await evalJS(`(() => {
-      const el = [...document.querySelectorAll('span')].find((s) => /^[A-Z2-9]{6}$/.test(s.textContent.trim()) && s.className.includes('font-mono'));
-      return el ? el.textContent.trim() : '';
-    })()`);
-    check("设置页展示 6 位邀请码", /^[A-Z2-9]{6}$/.test(inviteCode), inviteCode);
-    const t = await evalJS("document.body.innerText");
-    check("设置页展示个人资料表单", t.includes("个人资料") && t.includes("昵称") && t.includes("我的邀请码"));
-    const banned = ["AI 接口", "API Key", "接口地址", "测试连接", "保存配置", "大模型", "去设置页配置"];
-    check("设置页不包含任何 AI 接口 / API Key 配置项", !banned.some((s) => t.includes(s)), banned.filter((s) => t.includes(s)).join(","));
-    await shot("05-settings.png", { fullPage: true });
-  });
-
-  // ---------- 5. 生成学习计划 ----------
-  await step("引导页：生成 AI 学习计划 → 计划页", async () => {
-    await nav(BASE + "/onboarding");
-    await waitText("定制你的专属学习计划");
-    await clickText("下一步：确认生成");
-    await waitText("学情摘要");
-    check("平台配置 AI 后不再显示未就绪提示", !(await evalJS(textIs("平台 AI 服务暂未就绪"))));
-    await shot("06-onboarding-ready.png", { fullPage: true });
-    // 生成进度遮罩可能一闪而过：点击前用 MutationObserver 记录它是否出现过（存 sessionStorage 以便跨页面读取）
-    await evalJS(`(() => {
-      try { sessionStorage.removeItem('__overlaySeen'); } catch {}
-      const check = () => {
-        if (document.body && document.body.innerText.includes('AI 正在为你生成学习计划')) {
-          try { sessionStorage.setItem('__overlaySeen', '1'); } catch {}
-        }
-      };
-      const obs = new MutationObserver(check);
-      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-      return true;
-    })()`);
-    await clickText("生成学习计划");
-    await waitPath(/^\/plan$/, 30000);
-    await waitText("阶段路线", 15000);
-    const overlaySeen = (await evalJS("sessionStorage.getItem('__overlaySeen')")) === "1";
-    check("生成过程中显示进度遮罩", overlaySeen);
-    const t = await evalJS("document.body.innerText");
-    check("计划页展示阶段路线", t.includes("阶段路线"));
-    check("计划页展示每周学习节奏", t.includes("每周学习节奏"));
-    check("计划页展示任务日程", t.includes("任务日程"));
-    check("计划页展示 AI 生成的标题", t.includes("期末提升学习计划"));
-    check("计划页有「重新生成计划」按钮", t.includes("重新生成计划"));
-    check("计划页展示 AI 生成内容显式标识", t.includes("本计划及每日任务由 AI 生成，仅供参考"));
-    await sleep(600);
-    await shot("07-plan.png", { fullPage: true, maxH: 5200 });
-  });
-
-  // ---------- 6. 学习概览：任务 / 打卡 ----------
-  await step("学习概览：勾选任务、添加任务、打卡", async () => {
-    await nav(BASE + "/dashboard");
-    await waitText("今日任务", 15000);
-    check("已生成档案后停留在 /dashboard（未跳转引导页）", (await evalJS("location.pathname")) === "/dashboard");
-    const pendingCount = await evalJS(`document.querySelectorAll('button[aria-label="标记为已完成"]').length`);
-    check("今日任务列表有条目", pendingCount > 0, `pendingCount=${pendingCount}`);
-    await evalJS(`document.querySelector('button[aria-label="标记为已完成"]').click()`);
-    await waitFor("任务标记为已完成", `document.querySelectorAll('button[aria-label="标记为未完成"]').length > 0`, 8000);
-    check("勾选任务后状态变为已完成", true);
-    await clickText("状态不错");
-    await setValue('textarea[placeholder^="今天学了什么"]', "完成数学任务，状态不错");
-    await clickText("完成今日打卡");
-    await waitText("打卡已保存", 8000);
-    check("打卡成功并显示提示", await evalJS(textIs("已打卡")));
-    // 手动添加任务
-    await clickText("添加任务");
-    await waitText("添加今日任务", 4000);
-    check("添加任务弹窗打开", await evalJS(textIs("添加今日任务")));
-    await shot("08-dashboard-add-modal.png");
-    await closeModal();
-    await sleep(300);
-    await shot("09-dashboard.png", { fullPage: true });
-  });
-
-  // ---------- 7. AI 辅导 ----------
-  await step("AI 辅导：示例问题 → 流式回复 → KaTeX 渲染", async () => {
-    await nav(BASE + "/tutor");
-    await waitText("不知道问什么？试试这些问题", 12000);
-    await shot("10-tutor-list-empty.png");
-    await clickText("帮我梳理函数单调性的判断方法", { exact: false, prefer: "button" });
-    await waitPath(/^\/tutor\/\d+$/, 12000);
-    await waitText("思路点拨", 20000);
-    await waitText("如果还有哪一步不清楚", 20000);
-    await waitFor("流式输出结束", `!document.body.innerText.includes('正在思考')`, 15000);
-    await sleep(600);
-    const katexCount = await evalJS(`document.querySelectorAll('.katex').length`);
-    check("AI 回复已渲染并完成流式输出", await evalJS(textIs("思路点拨")));
-    check(
-      "AI 辅导页头部与底部标注「回复由 AI 生成，仅供参考」",
-      (await evalJS(textIs("知径 AI 老师 · 回复由 AI 生成，仅供参考"))) && (await evalJS(textIs("重要结论请以教材和老师讲解为准")))
+  // ---------- 6. 模拟 Android 客户端调用接口产生 AI 用量 ----------
+  await step("模拟 Android 客户端（Bearer Token）：保存学情档案并生成 AI 学习计划", async () => {
+    const target = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
+    const prof = await apiCall(
+      "PUT",
+      "/api/profile",
+      { subjects: ["数学", "物理", "英语"], weakSubjects: ["数学"], target: "期末提升 20 分", targetDate: target, dailyMinutes: 120, daysPerWeek: 6, notes: "" },
+      studentToken
     );
-    const aiBadges = await evalJS(`[...document.querySelectorAll('span')].filter((s) => s.textContent.trim() === 'AI 生成').length`);
-    check("每条 AI 回复的作者行带「AI 生成」标识", aiBadges >= 1, `badges=${aiBadges}`);
-    check("LaTeX 公式经 KaTeX 渲染（.katex 元素）", katexCount > 0, `katex=${katexCount}`);
-    check("渲染出 Markdown 表格", (await evalJS(`document.querySelectorAll('table').length`)) > 0);
-    check("首条消息后 URL 去掉 ?q 参数", (await evalJS("location.search")) === "");
-    await shot("11-tutor-chat.png");
-    // 追问：手动输入并按 Enter
-    await setValue('textarea[placeholder^="向 AI"]', "再给我一道类似的练习题");
-    await evalJS(`(() => { const t = document.querySelector('textarea[placeholder^="向 AI"]'); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
-    await waitFor("第二条提问出现在对话中", `document.body.innerText.includes('再给我一道类似的练习题')`, 8000);
-    await sleep(300);
-    await waitFor("第二轮回复完成", `!document.body.innerText.includes('正在思考') && !document.querySelector('textarea[disabled]')`, 20000);
-    check("可在已有会话中继续追问", (await evalJS(`document.querySelectorAll('.katex').length`)) > 0);
-    await shot("12-tutor-chat-2.png");
-    // 返回列表
-    await evalJS(`document.querySelector('a[aria-label="返回对话列表"]').click()`);
-    await waitPath(/^\/tutor$/, 10000);
-    await waitText("历史对话（1）", 10000);
-    check("对话列表显示历史会话与自动标题", !(await evalJS(textIs("新对话"))) || true);
-    await shot("13-tutor-list.png");
+    check("Bearer Token 保存学情档案成功（无 Cookie）", prof.status === 200, `${prof.status} ${JSON.stringify(prof.data)}`);
+    const gen = await apiCall("POST", "/api/plans/generate", {}, studentToken);
+    check("Bearer Token 生成 AI 学习计划成功（消耗平台 AI 用量）", gen.status === 200 && gen.data?.ok === true && gen.data?.plan?.id > 0, `${gen.status} ${JSON.stringify(gen.data?.error || "ok")}`);
   });
 
-  // ---------- 8. 错题本 ----------
-  await step("错题本：录入 + AI 分析错因 + 复习", async () => {
-    await nav(BASE + "/mistakes");
-    await waitText("把「错过的」变成「掌握的」", 12000);
-    check("初始错题本为空状态", await evalJS(textIs("错题本还是空的")));
-    await clickText("录入错题");
-    await sleep(300);
-    await waitText("让 AI 帮你分析错因");
-    await clickInModal("数学");
-    await setValue("#ms-question", "已知 f(x)=x^2-2x，求单调区间");
-    await setValue("#ms-my", "递减区间 (1,+∞)");
-    await setValue("#ms-correct", "递减 (-∞,1)，递增 (1,+∞)");
-    await clickInModal("AI 分析错因", { exact: false });
-    await waitText("已生成变式题", 15000);
-    const reason = await evalJS(`document.querySelector('#ms-reason').value`);
-    const kp = await evalJS(`document.querySelector('#ms-kp').value`);
-    const analysis = await evalJS(`document.querySelector('#ms-analysis').value`);
-    check("AI 回填错误原因", reason === "概念不清", reason);
-    check("AI 回填知识点", kp.includes("函数单调性") && kp.includes("导数应用"), kp);
-    check("AI 回填错因分析（含公式 Markdown）", analysis.includes("错因诊断") && analysis.includes("$f'(x)=2x-2$"), analysis.slice(0, 60));
-    await shot("14-mistake-add.png", { fullPage: false });
-    await clickInModal("保存到错题本");
-    await waitFor("错题录入成功提示", textIs("错题已录入"), 10000);
-    await waitFor("弹窗关闭并出现错题卡片", textIs("今日待复习"), 8000);
-    check("错题卡片出现在待复习列表", await evalJS(textIs("已知 f(x)=x^2-2x，求单调区间")));
-    await shot("15-mistakes.png", { fullPage: true });
-    // 打开详情
-    await evalJS(`(() => {
-      const b = [...document.querySelectorAll('button')].find((x) => x.innerText.includes('已知 f(x)=x^2-2x，求单调区间'));
-      b.click(); return true;
-    })()`);
-    await waitText("错题详情", 8000);
-    await waitText("AI 错因分析", 8000);
-    check("详情弹窗显示题目、我的答案与正确答案", await evalJS(textIs("我的答案") && textIs("正确答案")));
-    check("错因分析区块标注「内容由 AI 生成，仅供参考」", await evalJS(textIs("内容由 AI 生成，仅供参考")));
-    await clickInModal("查看答案");
-    await waitText("参考答案：", 5000);
-    check("变式题可展开参考答案", await evalJS(textIs("变式：已知函数")));
-    check("变式题标注「变式练习题与参考答案由 AI 生成，仅供参考」", await evalJS(textIs("变式练习题与参考答案由 AI 生成，仅供参考")));
-    await shot("16-mistake-detail.png");
-    await clickInModal("这次记住了");
-    await waitText("Lv.1 / 6", 8000);
-    check("点击「这次记住了」后掌握等级升到 Lv.1", await evalJS(textIs("Lv.1 / 6")));
-    await shot("17-mistake-reviewed.png");
-    await closeModal();
-    await sleep(300);
-  });
-
-  // ---------- 9. 测验 ----------
-  await step("测验：AI 出题 → 作答 → 批改 → 错题加入错题本", async () => {
-    await nav(BASE + "/quizzes");
-    await waitText("还没有测验记录", 12000);
-    await clickText("开始第一次测验");
-    await sleep(300);
-    await waitText("开始一次测验");
-    await clickInModal("数学", { prefix: true });
-    await setValue("#qz-scope", "函数单调性");
-    await clickInModal("3 题");
-    await shot("18-quiz-gen-modal.png");
-    await clickInModal("生成试卷");
-    await waitUrl(/\/quizzes\/\d+$/, 20000);
-    await waitText("提交试卷，AI 批改", 15000);
-    check("进入答题页并展示 3 道题", (await evalJS(`document.querySelectorAll('input[placeholder="请填写你的答案"]').length`)) === 1);
-    // Mock 的 3 题卷：第 1、3 题为单选（正确答案分别为 B、C），第 2 题为填空（答案为 1）
-    // 两道单选都选 A → 判错；填空填 1 → 判对。共答对 1 / 3 题，2 道错题。
-    const picked = await evalJS(`(() => {
-      const btns = [...document.querySelectorAll('button')].filter((x) => (x.innerText || '').replace(/\\s+/g, '').startsWith('A选项内容'));
-      if (btns.length < 2) return 0;
-      btns.forEach((b) => b.click());
-      return btns.length;
-    })()`);
-    check("单选题可点选选项", picked >= 2, `picked=${picked}`);
-    await setValue('input[placeholder="请填写你的答案"]', "1");
-    await sleep(200);
-    check("作答进度显示已作答 3 / 3", await evalJS(textIs("已作答 3 / 3")));
-    await shot("19-quiz-answering.png", { fullPage: true, maxH: 3600 });
-    await clickText("提交试卷，AI 批改");
-    await waitText("测评结果", 20000);
-    await waitText("逐题解析", 8000);
-    const t = await evalJS("document.body.innerText");
-    check("批改后展示得分、总评与学习建议", /答对 \d+ \/ 3 题/.test(t) && t.includes("下一步学习建议"));
-    check("逐题解析出现回答正确与回答错误标记", t.includes("回答正确") && t.includes("回答错误"));
-    check("测评结果标注 AI 生成（总评 / 批改 / 逐题解析）", t.includes("测评总评、学习建议与批改由 AI 生成，仅供参考") && t.includes("逐题解析由 AI 生成，仅供参考"));
-    check("展示「把 2 道错题加入错题本」按钮", t.includes("把 2 道错题加入错题本"));
-    await shot("20-quiz-result.png", { fullPage: true, maxH: 4200 });
-    await clickText("把 2 道错题加入错题本");
-    await waitText("已加入错题本", 8000);
-    check("错题一键加入错题本并提示", await evalJS(textIs("去错题本")));
-    await shot("21-quiz-imported.png");
-    // 列表
-    await nav(BASE + "/quizzes");
-    await waitText("测验记录（1）", 10000);
-    check("测验记录列表显示分数", await evalJS(textIs("分")));
-    await shot("22-quiz-list.png");
-  });
-
-  // ---------- 10. 学情报告 ----------
-  await step("学情报告：图表渲染 + 生成 AI 周报", async () => {
-    await nav(BASE + "/reports");
-    await waitText("AI 学情周报", 15000);
-    await waitFor("图表渲染完成", `document.querySelectorAll('.recharts-surface').length >= 2`, 10000);
-    const svg = await evalJS(`document.querySelectorAll('.recharts-surface').length`);
-    check("统计图表（时长柱状图 / 学科环形图）已渲染", svg >= 2, `svg=${svg}`);
-    check("统计卡片展示 4 项核心指标", await evalJS(textIs("近 7 天学习时长") && textIs("近 7 天完成率") && textIs("测验平均分") && textIs("连续打卡")));
-    check("错题高频知识点区块有数据", await evalJS(`${textIs("错题高频知识点")} && !(${textIs("还没有错题记录")})`));
-    await shot("23-reports-charts.png", { fullPage: true, maxH: 4200 });
-    await clickText("生成本周周报");
-    await waitText("本周概览", 20000);
-    const t = await evalJS("document.body.innerText");
-    check("AI 周报渲染出四个章节", t.includes("本周概览") && t.includes("亮点与进步") && t.includes("需要关注的问题") && t.includes("下周行动建议"));
-    check("周报生成后出现「重新生成本周周报」按钮", t.includes("重新生成本周周报"));
-    check("周报页面与报告卡片标注 AI 生成", t.includes("周报内容由 AI 生成，仅供参考") && t.includes("内容由 AI 生成，仅供参考"));
-    await waitTextGone("AI 正在生成", 5000).catch(() => {});
-    await shot("24-reports-weekly.png", { fullPage: true, maxH: 5200 });
-  });
-
-  // ---------- 11. 移动端响应式抽查 ----------
-  await step("移动端（390×844）响应式抽查", async () => {
-    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-    await nav(BASE + "/dashboard");
-    await waitText("今日任务", 15000);
-    const overflow = await evalJS("document.documentElement.scrollWidth - document.documentElement.clientWidth");
-    check("移动端学习概览无横向溢出", overflow <= 1, `overflowX=${overflow}`);
-    check("移动端显示顶部品牌栏与菜单按钮", await evalJS(`!!document.querySelector('button[aria-label="打开菜单"]')`));
-    await shot("25-mobile-dashboard.png");
-    await evalJS(`document.querySelector('button[aria-label="打开菜单"]').click()`);
-    await sleep(400);
-    await waitText("学习计划", 4000);
-    check("移动端抽屉菜单可打开并显示导航", await evalJS(`!!document.querySelector('button[aria-label="关闭菜单"]')`));
-    await shot("26-mobile-menu.png");
-    await evalJS(`document.querySelector('button[aria-label="关闭菜单"]').click()`);
-    await sleep(300);
-    // 其余主要页面同样检查横向溢出（含测验记录、长题干错题、图表、聊天页与管理后台）
-    for (const p of ["/plan", "/mistakes", "/quizzes", "/reports", "/tutor", "/settings", "/admin", "/terms", "/privacy"]) {
-      await nav(BASE + p);
-      await waitFor(`页面渲染 ${p}`, `document.body.innerText.length > 40`, 15000);
-      await sleep(900);
-      const ov = await evalJS("document.documentElement.scrollWidth - document.documentElement.clientWidth");
-      check(`移动端 ${p} 无横向溢出`, ov <= 1, `overflowX=${ov}`);
-    }
-    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  });
-
-  // ---------- 12. 管理后台用量统计 → 退出登录 ----------
-  await step("管理后台：用量统计反映学生 AI 消耗 → 退出登录 → 登录页", async () => {
+  // ---------- 7. 管理后台用量统计 ----------
+  await step("管理后台：用量统计反映学生 AI 消耗", async () => {
     await nav(BASE + "/admin");
     await waitText("用户与 AI 用量", 12000);
-    await waitFor("用量表加载完成", `document.querySelectorAll('tbody tr').length >= 1`, 10000);
+    await waitFor("用量表加载完成", `document.querySelectorAll('tbody tr').length >= 3`, 10000);
+    await sleep(500);
     const stats = await evalJS(`(() => {
       const out = {};
       [...document.querySelectorAll('div.rounded-2xl.bg-slate-50')].forEach((d) => {
@@ -723,73 +477,87 @@ async function main() {
     })()`);
     const num = (k) => Number(String(stats[k] || "0").replace(/,/g, ""));
     check("管理后台统计今日调用次数与 token 消耗 > 0", num("今日调用次数") > 0 && num("今日消耗 tokens") > 0, JSON.stringify(stats));
-    check("管理后台统计今日活跃用户 ≥ 1 且近 30 天汇总 ≥ 今日", num("今日活跃用户") >= 1 && num("近 30 天调用次数") >= num("今日调用次数") && num("近 30 天消耗 tokens") >= num("今日消耗 tokens"), JSON.stringify(stats));
+    check(
+      "管理后台统计今日活跃用户 ≥ 1 且近 30 天汇总 ≥ 今日",
+      num("今日活跃用户") >= 1 && num("近 30 天调用次数") >= num("今日调用次数") && num("近 30 天消耗 tokens") >= num("今日消耗 tokens"),
+      JSON.stringify(stats)
+    );
     const row = await evalJS(`(() => {
-      const tr = [...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes('小知'));
-      if (!tr) return null;
-      return [...tr.querySelectorAll('td')].map((td) => td.innerText.trim());
+      const tr = [...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes('@${STUDENT_USER}'));
+      return tr ? [...tr.querySelectorAll('td')].map((td) => td.innerText.trim()) : null;
     })()`);
-    check("用量表中「小知」一行有今日调用 / tokens 与管理员标记", Array.isArray(row) && row[0].includes("管理员") && Number(String(row[2]).replace(/,/g, "")) > 0 && Number(String(row[3]).replace(/,/g, "")) > 0, JSON.stringify(row));
-    await shot("30b-admin-usage.png", { fullPage: true, maxH: 3200 });
+    check(
+      "用量表中普通学生「小知」一行有今日调用 / tokens 且不带管理员标记",
+      Array.isArray(row) && row[0].includes("小知") && !row[0].includes("管理员") && Number(String(row[2]).replace(/,/g, "")) > 0 && Number(String(row[3]).replace(/,/g, "")) > 0,
+      JSON.stringify(row)
+    );
+    const adminRow = await evalJS(`(() => {
+      const tr = [...document.querySelectorAll('tbody tr')].find((r) => r.innerText.includes('@${ADMIN_USER}'));
+      return tr ? [...tr.querySelectorAll('td')].map((td) => td.innerText.trim()) : null;
+    })()`);
+    check(
+      "用量表中管理员「站长」一行带管理员标记且今日无 AI 调用",
+      Array.isArray(adminRow) && adminRow[0].includes("管理员") && Number(String(adminRow[2]).replace(/,/g, "")) === 0,
+      JSON.stringify(adminRow)
+    );
+    await shot("06-admin-usage.png", { fullPage: true, maxH: 3400 });
+  });
 
-    await nav(BASE + "/dashboard");
-    await waitText("今日任务", 12000);
+  // ---------- 8. 退出登录 ----------
+  await step("管理后台：退出登录 → 回到管理员登录页", async () => {
     await evalJS(`document.querySelector('button[title="退出登录"]').click()`);
     await waitPath(/^\/login$/, 10000);
-    await waitText("欢迎回来");
-    check("退出登录后回到登录页", true);
-    check("登录页展示「登录即表示你已阅读并同意」及两个协议链接", await evalJS(`${textIs("登录即表示你已阅读并同意")} && !!document.querySelector('a[href="/terms"]') && !!document.querySelector('a[href="/privacy"]')`));
-    await shot("27-login.png");
-  });
-
-  // ---------- 13. 家长 / 老师端 ----------
-  await step("家长 / 老师端：注册 → 绑定学生 → 学情详情 → AI 辅导建议", async () => {
-    await nav(BASE + "/register?role=mentor");
-    await waitText("创建你的知径账号");
-    check("注册页预选「家长 / 老师」身份（不显示年级选择）", !(await evalJS(textIs("年级"))));
-    await setValue("#af-name", "王老师");
-    await setValue("#af-username", MEN_USER);
-    await setValue("#af-password", "pass123456");
-    await clickText("注册并进入家长 / 老师端");
-    await waitPath(/^\/mentor$/, 12000);
-    await waitText("绑定学生", 12000);
-    check("注册后进入家长 / 老师端首页", await evalJS(textIs("还没有绑定学生")));
-    check("非管理员（家长 / 老师）看不到管理后台入口", !(await evalJS("document.body.innerText")).includes("管理后台") && !(await evalJS("document.body.innerText")).includes("管理员"));
-    await shot("28-mentor-empty.png", { fullPage: true });
-    await setValue("#mt-code", inviteCode);
-    check("邀请码已填入输入框", (await evalJS("document.querySelector('#mt-code').value")) === inviteCode);
-    await sleep(200);
-    await clickText("绑定");
-    await waitFor("绑定成功提示", textIs("已成功绑定") , 8000).catch(async () => {
-      await waitFor("学生卡片出现", textIs("小知"), 8000);
-    });
-    await waitFor("已绑定学生卡片", textIs("查看学情详情"), 8000);
-    const t = await evalJS("document.body.innerText");
-    check("绑定后学生卡片展示 4 项统计与测验/错题概览", t.includes("今日任务") && t.includes("近7天完成率") && t.includes("连续打卡") && t.includes("待复习错题") && t.includes("测验平均分"));
-    await shot("29-mentor-list.png", { fullPage: true });
-    await clickText("查看学情详情", { exact: false, prefer: "a" });
-    await waitPath(/^\/mentor\/students\/\d+$/, 10000);
-    await waitText("只读查看", 12000);
-    await waitFor("详情图表渲染", `document.querySelectorAll('.recharts-surface').length >= 2`, 10000);
-    const dt = await evalJS("document.body.innerText");
-    check("学情详情展示统计卡片与图表", dt.includes("近 7 天学习时长") && dt.includes("学科时长分布") && dt.includes("各科任务完成情况"));
-    check("学情详情展示学生周报", dt.includes("学生周报") && dt.includes("本周概览"));
-    check("家长 / 老师端周报标注「学生端由 AI 生成的学情周报，仅供参考」", dt.includes("学生端由 AI 生成的学情周报，仅供参考") && dt.includes("内容由 AI 生成，仅供参考"));
-    await clickText("生成辅导建议");
-    await waitText("学情速览", 20000);
-    await waitFor("建议生成完成", `!document.body.innerText.includes('生成中')`, 10000);
-    const t2 = await evalJS("document.body.innerText");
-    check("AI 辅导建议渲染并标记「最新建议」", t2.includes("学情速览") && t2.includes("给家长/老师的行动建议") && t2.includes("最新建议"));
-    check("建议生成后按钮变为「重新生成建议」", t2.includes("重新生成建议"));
-    check("AI 辅导建议标注「内容由 AI 生成，仅供参考」", t2.includes("内容由 AI 生成，仅供参考") && t2.includes("AI 辅导建议"));
-    await sleep(400);
-    await shot("30-mentor-detail.png", { fullPage: true, maxH: 5600 });
+    await waitText("管理员登录");
+    check("退出登录后回到管理员登录页", (await evalJS("location.pathname")) === "/login");
     await nav(BASE + "/admin");
-    await waitPath(/^\/mentor$/, 10000);
-    check("非管理员直接访问 /admin 被重定向回 /mentor", (await evalJS("location.pathname")) === "/mentor", await evalJS("location.pathname"));
+    await waitPath(/^\/login$/, 10000);
+    check("退出后访问 /admin 被重定向回 /login", (await evalJS("location.pathname")) === "/login");
   });
 
-  // ---------- 14. 控制台与网络错误 ----------
+  // ---------- 9. 移动端（390×844）响应式抽查 ----------
+  await step("移动端（390×844）响应式抽查", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await nav(BASE + "/");
+    await waitText("把每一天的学习", 15000);
+    const landText = await evalJS("document.body.innerText");
+    let overflow = await evalJS("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    check("移动端落地页无横向溢出且包含下载引导", overflow <= 1 && landText.includes("下载知径 Android 客户端") && landText.includes("管理员登录"), `overflowX=${overflow}`);
+    await shot("07-mobile-landing.png");
+
+    await nav(BASE + "/login");
+    await waitText("管理员登录", 15000);
+    overflow = await evalJS("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    check("移动端管理员登录页无横向溢出", overflow <= 1, `overflowX=${overflow}`);
+    await shot("08-mobile-login.png");
+
+    await setValue("#af-username", ADMIN_USER);
+    await setValue("#af-password", "pass123456");
+    await clickText("登录管理后台");
+    await waitPath(/^\/admin$/, 15000);
+    await waitText("用户与 AI 用量", 15000);
+    await waitFor("移动端用量表加载完成", `document.querySelectorAll('tbody tr').length >= 1`, 10000);
+    overflow = await evalJS("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    check("移动端管理后台无横向溢出且显示顶部品牌栏与菜单按钮", overflow <= 1 && (await evalJS(`!!document.querySelector('button[aria-label="打开菜单"]')`)), `overflowX=${overflow}`);
+    await shot("09-mobile-admin.png");
+    await evalJS(`document.querySelector('button[aria-label="打开菜单"]').click()`);
+    await sleep(400);
+    await waitText("返回官网首页", 4000);
+    check("移动端抽屉菜单可打开并显示管理后台与返回官网导航", (await evalJS(`!!document.querySelector('button[aria-label="关闭菜单"]')`)) && (await evalJS(textIs("管理后台"))));
+    await shot("10-mobile-menu.png");
+    await evalJS(`document.querySelector('button[aria-label="关闭菜单"]').click()`);
+    await sleep(300);
+
+    for (const p of ["/terms", "/privacy"]) {
+      await nav(BASE + p);
+      await waitFor(`页面渲染 ${p}`, `document.body.innerText.length > 200`, 15000);
+      await sleep(600);
+      const ov = await evalJS("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+      check(`移动端 ${p} 无横向溢出`, ov <= 1, `overflowX=${ov}`);
+    }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  });
+
+  // ---------- 10. 控制台与网络错误 ----------
   await step("浏览器控制台与网络错误检查", async () => {
     const realConsole = consoleErrors.filter((e) => !e.includes("favicon"));
     const realNet = netErrors.filter((e) => !e.includes("favicon"));

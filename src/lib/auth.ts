@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import crypto from "node:crypto";
 import { get, run } from "./db";
 import { nowISO } from "./dates";
@@ -70,9 +70,21 @@ export function userFromToken(token: string): SessionUser | null {
   return row ? toSessionUser(row) : null;
 }
 
-export async function getCurrentUser(): Promise<SessionUser | null> {
+// 优先读取 App 使用的 Authorization: Bearer <token>，没有该请求头时回退到网页端 Cookie
+export async function getAuthToken(): Promise<{ token: string | null; source: "bearer" | "cookie" | null }> {
+  const h = await headers();
+  const auth = (h.get("authorization") || "").trim();
+  if (auth) {
+    const m = /^Bearer\s+([A-Fa-f0-9]{16,128})$/.exec(auth);
+    return m ? { token: m[1], source: "bearer" } : { token: null, source: null };
+  }
   const store = await cookies();
-  const token = store.get(SESSION_COOKIE)?.value;
+  const token = store.get(SESSION_COOKIE)?.value || null;
+  return { token, source: token ? "cookie" : null };
+}
+
+export async function getCurrentUser(): Promise<SessionUser | null> {
+  const { token } = await getAuthToken();
   if (!token) return null;
   return userFromToken(token);
 }

@@ -29,6 +29,7 @@ class Client {
   async req(method, path, body, opts = {}) {
     const headers = {};
     if (this.cookie && !opts.noCookie) headers.Cookie = this.cookie;
+    if (opts.bearer) headers.Authorization = `Bearer ${opts.bearer}`;
     let payload;
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
@@ -104,12 +105,33 @@ async function main() {
     const r = await anon.get("/");
     check("GET / 返回 200", r.status === 200, r.status);
     check("落地页包含品牌名「知径」", typeof r.data === "string" && r.data.includes("知径"));
+    check(
+      "落地页包含 Android 客户端下载区块与安装步骤",
+      typeof r.data === "string" && r.data.includes('id="download"') && r.data.includes("下载知径 Android 客户端") && r.data.includes("安装步骤")
+    );
+    check(
+      "落地页不再包含学生 / 家长注册入口，改为引导下载 App",
+      typeof r.data === "string" && !r.data.includes('href="/register') && !r.data.includes("免费注册") && r.data.includes("Android 客户端")
+    );
+    check("落地页保留管理员登录入口", typeof r.data === "string" && r.data.includes('href="/login"') && r.data.includes("管理员登录"));
     const l = await anon.get("/login");
-    check("GET /login 返回 200", l.status === 200, l.status);
-    const rg = await anon.get("/register?role=mentor");
-    check("GET /register?role=mentor 返回 200", rg.status === 200, rg.status);
-    const d = await anon.get("/dashboard");
-    check("未登录访问 /dashboard 重定向到 /login", d.status >= 300 && d.status < 400 && String(d.headers.get("location") || "").includes("/login"), `${d.status} ${d.headers.get("location")}`);
+    check("GET /login 返回 200（管理员登录页）", l.status === 200 && typeof l.data === "string" && l.data.includes("管理员登录"), l.status);
+    check(
+      "/login 说明仅平台管理员可登录，并引导普通用户使用 Android 客户端",
+      typeof l.data === "string" && l.data.includes("网页端仅保留产品介绍与管理后台") && l.data.includes("Android 客户端")
+    );
+    check(
+      "/login 含《用户协议》《隐私政策》与同意提示，且不再提供注册表单",
+      typeof l.data === "string" && l.data.includes("《用户协议》") && l.data.includes("《隐私政策》") && l.data.includes("即表示你已阅读并同意") && !l.data.includes("创建你的知径账号")
+    );
+    const rg = await anon.get("/register");
+    check("GET /register 已下线（404）", rg.status === 404, rg.status);
+    for (const p of ["/dashboard", "/plan", "/tutor", "/mistakes", "/quizzes", "/reports", "/settings", "/onboarding", "/mentor"]) {
+      const x = await anon.get(p);
+      check(`已下线的学生 / 家长端页面 ${p} 返回 404`, x.status === 404, x.status);
+    }
+    const adm = await anon.get("/admin");
+    check("未登录访问 /admin 重定向到 /login", adm.status >= 300 && adm.status < 400 && String(adm.headers.get("location") || "").includes("/login"), `${adm.status} ${adm.headers.get("location")}`);
     const s = await anon.get("/api/stats");
     check("未登录访问 /api/stats 返回 401", s.status === 401, s.status);
     const p = await anon.post("/api/plans/generate", {});
@@ -131,7 +153,6 @@ async function main() {
         ["隐私政策", "我们收集哪些信息", "腾讯混元", "Cookie 与登录会话", "未成年人个人信息保护", "未满 14 周岁", "监护人", "你的权利"].every((k) => privacy.data.includes(k))
     );
     check("首页底部含《用户协议》《隐私政策》链接", typeof r.data === "string" && r.data.includes('href="/terms"') && r.data.includes('href="/privacy"'));
-    check("注册页含《用户协议》《隐私政策》与同意提示", typeof rg.data === "string" && rg.data.includes("《用户协议》") && rg.data.includes("《隐私政策》") && rg.data.includes("即表示你已阅读并同意"));
   }
 
   // ---------- 注册登录 ----------
@@ -143,6 +164,7 @@ async function main() {
     const r = await stu.post("/api/auth/register", { username, password: "pass123456", role: "student", displayName: "小明", grade: "高二" });
     check("学生注册成功", r.status === 200 && r.data.ok === true, r.data);
     check("首个注册账号自动成为平台管理员", r.data.isAdmin === true, r.data);
+    check("注册接口返回 Bearer Token 与用户信息", typeof r.data.token === "string" && /^[a-f0-9]{64}$/.test(r.data.token) && r.data.user?.username === username && r.data.user?.isAdmin === true, { token: typeof r.data.token, user: r.data.user });
     check("注册后下发会话 Cookie", stu.cookie.startsWith("zj_session="), stu.cookie);
     const me = await stu.get("/api/auth/me");
     check("GET /api/auth/me 返回当前学生", me.status === 200 && me.data.user.role === "student" && me.data.user.grade === "高二", me.data);
@@ -158,6 +180,30 @@ async function main() {
     check("学生可正常登录", lr.status === 200 && lr.data.role === "student", lr.data);
     const wrong = await new Client().post("/api/auth/login", { username, password: "wrongpass" });
     check("错误密码登录被拒绝", wrong.status === 400 || wrong.status === 401, wrong.status);
+
+    // App 端 Bearer Token 登录流程（使用独立会话，不影响网页端 Cookie 会话）
+    const appLogin = await new Client().post("/api/auth/login", { username, password: "pass123456" });
+    const appToken = appLogin.data.token;
+    check(
+      "App 登录返回 64 位 Bearer Token 与用户信息",
+      appLogin.status === 200 && typeof appToken === "string" && /^[a-f0-9]{64}$/.test(appToken) && appLogin.data.user?.username === username && appLogin.data.user?.role === "student" && appLogin.data.user?.grade === "高二",
+      { status: appLogin.status, hasToken: typeof appToken === "string", user: appLogin.data.user }
+    );
+    const appClient = new Client();
+    const appMe = await appClient.req("GET", "/api/auth/me", undefined, { noCookie: true, bearer: appToken });
+    check("App 使用 Authorization: Bearer 获取当前用户", appMe.status === 200 && appMe.data.user.username === username, appMe.data);
+    const appProfile = await appClient.req("GET", "/api/profile", undefined, { noCookie: true, bearer: appToken });
+    check("App 使用 Bearer Token 访问业务接口（/api/profile）", appProfile.status === 200 && appProfile.data.profile === null, appProfile.data);
+    const appBad = await appClient.req("GET", "/api/auth/me", undefined, { noCookie: true, bearer: "0".repeat(64) });
+    check("无效 Bearer Token 返回 401 请先登录", appBad.status === 401 && appBad.data.error === "请先登录", appBad.data);
+    const appMalformed = await appClient.req("GET", "/api/auth/me", undefined, { noCookie: true, bearer: "not-a-token" });
+    check("格式错误的 Authorization 返回 401", appMalformed.status === 401 && appMalformed.data.error === "请先登录", appMalformed.data);
+    const appLogout = await appClient.req("POST", "/api/auth/logout", {}, { noCookie: true, bearer: appToken });
+    check("App 使用 Bearer Token 退出登录成功", appLogout.status === 200 && appLogout.data.ok === true, appLogout.data);
+    const appAfter = await appClient.req("GET", "/api/auth/me", undefined, { noCookie: true, bearer: appToken });
+    check("App 退出后 Bearer Token 失效（401）", appAfter.status === 401, appAfter.status);
+    const webStill = await login.get("/api/auth/me");
+    check("App 退出不影响同一账号在网页端的 Cookie 会话", webStill.status === 200 && webStill.data.user.username === username, webStill.status);
   }
 
   // ---------- AI 配置（管理后台） ----------
@@ -504,9 +550,9 @@ async function main() {
     const pageStu = await stu.get("/admin");
     check("管理员访问 /admin 返回 200", pageStu.status === 200 && typeof pageStu.data === "string" && pageStu.data.includes("管理后台"), pageStu.status);
     const pageOther = await otherStu.get("/admin");
-    check("普通学生访问 /admin 被重定向到 /dashboard", pageOther.status >= 300 && pageOther.status < 400 && String(pageOther.headers.get("location") || "").includes("/dashboard"), `${pageOther.status} ${pageOther.headers.get("location")}`);
+    check("普通学生访问 /admin 被重定向回官网首页", pageOther.status >= 300 && pageOther.status < 400 && String(pageOther.headers.get("location") || "") === "/", `${pageOther.status} ${pageOther.headers.get("location")}`);
     const pageMen = await men.get("/admin");
-    check("家长/老师访问 /admin 被重定向到 /mentor", pageMen.status >= 300 && pageMen.status < 400 && String(pageMen.headers.get("location") || "").includes("/mentor"), `${pageMen.status} ${pageMen.headers.get("location")}`);
+    check("家长/老师访问 /admin 被重定向回官网首页", pageMen.status >= 300 && pageMen.status < 400 && String(pageMen.headers.get("location") || "") === "/", `${pageMen.status} ${pageMen.headers.get("location")}`);
     const pageAnon = await anon.get("/admin");
     check("未登录访问 /admin 被重定向到 /login", pageAnon.status >= 300 && pageAnon.status < 400 && String(pageAnon.headers.get("location") || "").includes("/login"), `${pageAnon.status} ${pageAnon.headers.get("location")}`);
   }
@@ -591,8 +637,8 @@ async function main() {
     check("管理员关闭注册成功", off.status === 200 && off.data.settings.registrationOpen === false, off.data);
     const rClosed = await new Client().post("/api/auth/register", { username: "closed_" + suffix, password: "pass123456", role: "student" });
     check("关闭注册后新用户注册返回 403", rClosed.status === 403 && String(rClosed.data.error).includes("暂未开放注册"), `${rClosed.status} ${JSON.stringify(rClosed.data)}`);
-    const regPage = await anon.get("/register");
-    check("关闭注册后注册页提示暂未开放注册", regPage.status === 200 && typeof regPage.data === "string" && regPage.data.includes("平台暂未开放注册") && regPage.data.includes("暂未开放注册"), regPage.status);
+    const regPage = await anon.get("/login");
+    check("网页端登录页不提供注册入口（注册仅在 App 端）", regPage.status === 200 && typeof regPage.data === "string" && !regPage.data.includes("免费注册") && !regPage.data.includes("/register"));
     const loginStill = await new Client().post("/api/auth/login", { username: "other_" + suffix, password: "pass123456" });
     check("关闭注册不影响已有账号登录", loginStill.status === 200, loginStill.status);
     const on = await stu.put("/api/admin/settings", { registrationOpen: true });
@@ -664,26 +710,51 @@ async function main() {
   }
 
   // ---------- 页面路由（登录态 SSR） ----------
-  section("登录后页面路由可访问（SSR 200）与角色重定向");
+  section("网页端路由：仅保留管理后台（管理员可访问，普通用户被拒绝）");
   {
+    const adm = await stu.get("/admin");
+    check("管理员访问 /admin 返回 200", adm.status === 200, adm.status);
+    check("管理后台页面包含管理后台外壳与返回官网入口", typeof adm.data === "string" && adm.data.includes("管理后台") && adm.data.includes("返回官网首页") && adm.data.includes("知径"));
+    const loginAsAdmin = await stu.get("/login");
+    check(
+      "已登录管理员访问 /login 被重定向到 /admin",
+      loginAsAdmin.status >= 300 && loginAsAdmin.status < 400 && String(loginAsAdmin.headers.get("location") || "").includes("/admin"),
+      `${loginAsAdmin.status} ${loginAsAdmin.headers.get("location")}`
+    );
+    const admHome = await stu.get("/");
+    check("管理员访问首页返回 200（不再跳转到已下线的学生端）", admHome.status === 200, admHome.status);
+    const admHomeHtml = typeof admHome.data === "string" ? admHome.data : "";
+    check("管理员访问首页时展示「进入管理后台」入口", admHomeHtml.includes('href="/admin"') && admHomeHtml.includes("进入管理后台"));
     for (const p of ["/dashboard", "/plan", "/tutor", "/mistakes", "/quizzes", "/reports", "/settings", "/onboarding", `/tutor/${chatId}`, `/quizzes/${quizId}`]) {
       const r = await stu.get(p);
-      check(`学生访问 ${p} 返回 200`, r.status === 200, r.status);
+      check(`已下线页面 ${p} 返回 404`, r.status === 404, r.status);
     }
-    const rPlan = await stu.get("/plan");
-    check("学生端页面为中文界面（含侧边栏/标题）", typeof rPlan.data === "string" && rPlan.data.includes("知径"));
-    const toMentor = await stu.get("/mentor");
-    check("学生访问 /mentor 被重定向到 /dashboard", toMentor.status >= 300 && toMentor.status < 400, `${toMentor.status} ${toMentor.headers.get("location")}`);
-    const mHome = await men.get("/mentor");
-    check("家长/老师访问 /mentor 返回 200", mHome.status === 200, mHome.status);
-    const mDet = await men.get(`/mentor/students/${studentId}`);
-    check("家长/老师访问学生详情页返回 200", mDet.status === 200, mDet.status);
-    const mToStu = await men.get("/dashboard");
-    check("家长/老师访问 /dashboard 被重定向到 /mentor", mToStu.status >= 300 && mToStu.status < 400, `${mToStu.status} ${mToStu.headers.get("location")}`);
-    const mSet = await men.get("/settings");
-    check("家长/老师可访问 /settings", mSet.status === 200, mSet.status);
-    const anonTutor = await anon.get(`/tutor/${chatId}`);
-    check("未登录访问聊天页被重定向到 /login", anonTutor.status >= 300 && anonTutor.status < 400, anonTutor.status);
+    const toRoot = await men.get("/admin");
+    const toRootLoc = String(toRoot.headers.get("location") || "");
+    check(
+      "普通用户（家长 / 老师）访问 /admin 被重定向回首页",
+      toRoot.status >= 300 && toRoot.status < 400 && toRootLoc === "/",
+      `${toRoot.status} ${toRootLoc}`
+    );
+    const stuToRoot = await otherStu.get("/admin");
+    const stuToRootLoc = String(stuToRoot.headers.get("location") || "");
+    check(
+      "普通学生访问 /admin 被重定向回首页",
+      stuToRoot.status >= 300 && stuToRoot.status < 400 && stuToRootLoc === "/",
+      `${stuToRoot.status} ${stuToRootLoc}`
+    );
+    const menLogin = await men.get("/login");
+    check(
+      "已登录普通用户访问 /login 仍停留在管理员登录页（不会被当作管理员放行）",
+      menLogin.status === 200 && typeof menLogin.data === "string" && menLogin.data.includes("管理员登录"),
+      menLogin.status
+    );
+    const anonAdmin = await anon.get("/admin");
+    check(
+      "未登录访问 /admin 被重定向到 /login",
+      anonAdmin.status >= 300 && anonAdmin.status < 400 && String(anonAdmin.headers.get("location") || "").includes("/login"),
+      `${anonAdmin.status} ${anonAdmin.headers.get("location")}`
+    );
   }
 
   // ---------- 退出登录 ----------

@@ -10,8 +10,9 @@
 ```
 
 - **推荐用 Docker Compose 方式**：一条 `docker compose up -d --build` 起「知径 + Caddy」，数据存在宿主机 `./data/`，升级只需重新构建。
-- **内测模式**：部署完成后，站长在「管理后台」关闭公开注册，用「内测发号」手动创建学生 / 家长 / 老师账号，再把用户名和密码发给对方。
-- 站内已内置《用户协议》《隐私政策》与 AI 生成内容标识，注册页与首页均有入口。
+- **网页端只做两件事**：官网首页介绍产品并引导下载 Android 客户端；`/login` 仅供平台管理员登录进入 `/admin` 管理后台。学习功能全部在 Android 客户端内完成（App 接口与网页端同源，见 [docs/android-api.md](./docs/android-api.md)）。
+- **内测模式**：部署完成后，站长在「管理后台」关闭公开注册，用「内测发号」手动创建学生 / 家长 / 老师账号，再把用户名和密码发给对方，对方在 Android 客户端登录使用。
+- 站内已内置《用户协议》《隐私政策》页面（`/terms`、`/privacy`，首页底部有入口）与 AI 生成内容标识。
 
 ---
 
@@ -99,7 +100,14 @@ scp zhijing.tar.gz root@你的服务器公网IP:/opt/
 mkdir -p /opt/zhijing && tar -xzf /opt/zhijing.tar.gz -C /opt/zhijing && ls /opt/zhijing
 ```
 
-> 服务器上是一个全新的空数据库：**第一个注册的账号自动成为管理员**（建议站长先注册）。
+> 服务器上是一个全新的空数据库：**第一个注册的账号自动成为管理员**（网页端已不提供注册页，建议站长用下面的命令在服务器上创建，或在 App 端注册）。创建好后用该账号在网页端 `/login` 登录进入管理后台。
+>
+> ```bash
+> # 在 /opt/zhijing 目录下执行（Docker 方式把开头的 node 换成 docker compose exec -T app node）
+> node -e "fetch('http://127.0.0.1:3000/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'0001',password:'换成你的强密码',displayName:'站长',role:'student',grade:'高三'})}).then(r=>r.text()).then(console.log)"
+> ```
+>
+> 也可以把已有的账号设为管理员（例如从 App 注册了一个账号后再提升）：`node scripts/set-admin.mjs <用户名>`（Docker 方式：`docker compose exec -T app node scripts/set-admin.mjs <用户名>`）。
 > 想沿用本机已有的账号和数据：先停掉本机服务，把本机的 `data/app.db*` 三个文件（`app.db`、`app.db-wal`、`app.db-shm`）一起上传到 `/opt/zhijing/data/` 即可（WAL 文件里有最新数据，不要只传 `app.db`）。
 
 ## 5. 配置 `.env` 并启动
@@ -130,16 +138,17 @@ docker compose logs -f app   # 看构建 / 启动日志，Ctrl+C 退出查看（
 
 ## 6. 首次使用（站长配置）
 
-1. 打开站点 → 注册第一个账号（自动成为管理员，登录后左侧出现「管理后台」）。
+1. 浏览器打开站点 → 首页右上角「管理员登录」（`/login`），用管理员账号登录（全新数据库的第一个注册账号自动成为管理员；也可用 `node scripts/set-admin.mjs <用户名>` 把已有账号设为管理员）。非管理员账号在网页端登录会被拒绝并提示使用 Android 客户端。
 2. 进入「管理后台 → 平台 AI 接口」，以腾讯混元为例填写：
    - 接口地址：`https://api.hunyuan.cloud.tencent.com/v1`
    - API Key：腾讯云 TokenHub 控制台创建的密钥（`sk-` 开头）
    - 模型：`hy4-flash`
    - 先点「测试连接」，成功后再点「保存配置」。
-3. 「管理后台 → 注册与额度」：取消勾选「开放新用户注册」→ 点「保存设置」。此后公开注册关闭（注册页会显示「平台暂未开放注册」），已有账号登录不受影响。
+3. 「管理后台 → 注册与额度」：取消勾选「开放新用户注册」→ 点「保存设置」。此后 Android 客户端上的公开注册会被拒绝（返回 403「平台暂未开放注册」），已有账号登录不受影响。
    - 每人每日 Token 额度默认 50,000，可按需调整（填 0 表示不限制）；用户用完只会看到「今日 AI 用量已达上限」，不会看到具体额度。
-4. 「管理后台 → 内测发号」：填写用户名、初始密码、身份（学生 / 家长老师）、年级，点「创建账号」。把用户名和密码发给同学 / 家长 / 老师，对方在登录页直接登录即可。
+4. 「管理后台 → 内测发号」：填写用户名、初始密码、身份（学生 / 家长老师）、年级，点「创建账号」。把用户名和密码发给同学 / 家长 / 老师，对方在知径 Android 客户端登录即可使用。
 5. 建议在腾讯云 TokenHub 控制台再给 API Key 设置一个「用量上限 / 预算告警」，与站内额度形成双重保护。
+6. Android 安装包发布后，把下载地址填进 `src/lib/appDownload.ts` 的 `downloadUrl`（例如 `/downloads/zhijing-android.apk` 或 GitHub Releases 链接）并重新构建，官网首页的下载按钮会自动变为可点击的「立即下载安装包（APK）」；留空时首页显示「安装包即将发布」。
 
 ## 7. 自动备份
 
@@ -247,5 +256,5 @@ systemctl reload caddy
 | 浏览器打不开网站 | 检查安全组是否放行 80 / 443；服务器上 `docker compose ps` 看 app 是否 healthy、`docker compose logs caddy` 看证书申请情况；域名要解析到本机公网 IP |
 | 绑定域名后 HTTPS 证书申请失败 | 确认域名 A 记录已指向公网 IP、安全组放行 80 和 443、备案已完成（大陆节点）；`docker compose logs caddy` 里有具体原因 |
 | 页面显示「平台 AI 服务暂未就绪」 | 管理员进入「管理后台 → 平台 AI 接口」配置并保存（或检查 `.env` 里的环境变量是否填错） |
-| 忘记管理员密码 | 目前没有自助找回。先停服并备份 `data/app.db*`，然后二选一：① 在数据库 `users` 表里把另一个已知密码的账号设为 `is_admin = 1` 后重启；② 确认无需保留旧数据时，删除 `data/app.db*` 重新初始化（首个注册账号自动成为管理员） |
+| 忘记管理员密码 | 目前没有自助找回。先停服并备份 `data/app.db*`，然后二选一：① 在数据库 `users` 表里把另一个已知密码的账号设为 `is_admin = 1`（或运行 `node scripts/set-admin.mjs <用户名>`）后重启；② 确认无需保留旧数据时，删除 `data/app.db*` 重新初始化（首个注册账号自动成为管理员） |
 | 想去掉 `.env` 里的强制锁定 | 删除 `AI_BASE_URL / AI_API_KEY / AI_MODEL` 三行后 `docker compose up -d` 重建容器，管理后台即恢复可编辑 |

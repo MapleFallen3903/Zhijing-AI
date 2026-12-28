@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { get, run } from "@/lib/db";
-import { hashPassword, genInviteCode, createSession, SESSION_COOKIE, errResponse, readBody } from "@/lib/auth";
+import { hashPassword, genInviteCode, createSession, userById, SESSION_COOKIE, errResponse, readBody } from "@/lib/auth";
 import { nowISO } from "@/lib/dates";
 import { isRegistrationOpen } from "@/lib/platform";
 import { GRADES } from "@/lib/subjects";
@@ -39,8 +39,9 @@ export async function POST(req: Request) {
     nowISO(),
     isAdmin ? 1 : 0
   );
-  const token = createSession(res.lastInsertRowid);
+  const userId = Number(res.lastInsertRowid);
+  const token = createSession(userId);
   const store = await cookies();
   store.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 30 * 86400 });
-  return Response.json({ ok: true, role, isAdmin });
+  return Response.json({ ok: true, role, isAdmin, token, user: userById(userId) });
 }

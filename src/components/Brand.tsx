@@ -1,5 +1,4 @@
 import { Compass } from "lucide-react";
-import { subjectColor } from "@/lib/subjects";
 
 export function LogoMark({ className = "h-9 w-9", iconSize = 18 }: { className?: string; iconSize?: number }) {
   return (
@@ -23,19 +22,6 @@ export function Brand({ dark = false, sub = true }: { dark?: boolean; sub?: bool
           </span>
         )}
       </span>
-    </span>
-  );
-}
-
-export function SubjectBadge({ subject, className = "" }: { subject: string; className?: string }) {
-  const c = subjectColor(subject);
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${className}`}
-      style={{ color: c, backgroundColor: `${c}1a` }}
-    >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: c }} />
-      {subject}
     </span>
   );
 }

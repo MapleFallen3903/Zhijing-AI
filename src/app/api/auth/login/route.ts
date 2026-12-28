@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { get } from "@/lib/db";
-import { verifyPassword, createSession, SESSION_COOKIE, errResponse, readBody } from "@/lib/auth";
+import { verifyPassword, createSession, userById, SESSION_COOKIE, errResponse, readBody } from "@/lib/auth";
 
 export async function POST(req: Request) {
   const body = await readBody<{ username?: string; password?: string }>(req);
@@ -17,5 +17,5 @@ export async function POST(req: Request) {
   const token = createSession(row.id);
   const store = await cookies();
   store.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 30 * 86400 });
-  return Response.json({ ok: true, role: row.role });
+  return Response.json({ ok: true, role: row.role, token, user: userById(row.id) });
 }

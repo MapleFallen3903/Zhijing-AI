@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import {
   ArrowRight,
   Brain,
@@ -7,18 +6,21 @@ import {
   ChartColumn,
   Check,
   ClipboardCheck,
+  Download,
   GraduationCap,
   Lightbulb,
   MessageSquareText,
   NotebookPen,
+  ShieldCheck,
+  Smartphone,
   Sparkles,
-  Target,
   TrendingUp,
   Users,
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { ANDROID_APP } from "@/lib/appDownload";
 import { Brand } from "@/components/Brand";
-import { btnPrimarySm, btnPrimaryLg, btnSecondaryLg, cardCls } from "@/lib/styles";
+import { btnPrimaryLg, btnPrimarySm, btnSecondaryLg, cardCls } from "@/lib/styles";
 
 const FEATURES = [
   {
@@ -52,7 +54,7 @@ const FEATURES = [
 ];
 
 const STEPS = [
-  { title: "填写学情档案", desc: "年级、目标、薄弱科目、每天可用时间，一分钟完成。" },
+  { title: "下载安装，填写学情档案", desc: "下载知径 Android 客户端，用平台发放的账号登录，一分钟填好目标与薄弱科目。" },
   { title: "AI 生成全程计划", desc: "自动拆解阶段目标、每周节奏与每日任务清单。" },
   { title: "每日学习 + AI 辅导", desc: "打卡完成任务，遇到问题随时问 AI 老师，错题自动进入错题本。" },
   { title: "周报复盘持续优化", desc: "学情数据可视化，AI 周报给出下一周的具体行动建议。" },
@@ -64,9 +66,26 @@ const MOCK_TASKS = [
   { subject: "物理", color: "#8b5cf6", title: "牛顿运动定律错题复盘", min: 25, done: false },
 ];
 
+const DOWNLOAD_POINTS = [
+  "专为高中生设计的轻量应用，碎片时间也能学",
+  "AI 能力由平台统一提供，无需配置任何参数",
+  "内测账号由平台管理员统一发放，登录即用",
+];
+
+const DOWNLOAD_STEPS = [
+  { title: "下载安装包", desc: "点击下载按钮，获取知径 Android 安装包（APK 文件）。" },
+  { title: "安装到手机", desc: "下载完成后点击安装；如手机提示「未知来源应用」或「允许安装未知应用」，按提示开启即可。" },
+  { title: "登录账号", desc: "打开知径，使用平台管理员发放的用户名和初始密码登录。" },
+  { title: "开始规划学习", desc: "首次登录后填写学情档案，AI 会立即生成你的专属学习计划与今日任务。" },
+];
+
 export default async function LandingPage() {
   const user = await getCurrentUser();
-  if (user) redirect(user.role === "student" ? "/dashboard" : "/mentor");
+  const isAdmin = !!user?.isAdmin;
+  const hasDownload = !!ANDROID_APP.downloadUrl;
+  const versionText = `当前版本：${ANDROID_APP.version}${ANDROID_APP.size ? ` · ${ANDROID_APP.size}` : ""}${
+    ANDROID_APP.updatedAt ? ` · 更新于 ${ANDROID_APP.updatedAt}` : ""
+  }`;
 
   return (
     <div className="min-h-screen overflow-x-hidden">
@@ -77,17 +96,22 @@ export default async function LandingPage() {
             <Brand />
           </Link>
           <nav className="hidden items-center gap-7 text-sm text-slate-600 md:flex">
+            <a href="#download" className="transition hover:text-indigo-600">下载 App</a>
             <a href="#features" className="transition hover:text-indigo-600">核心功能</a>
             <a href="#how" className="transition hover:text-indigo-600">使用流程</a>
             <a href="#roles" className="transition hover:text-indigo-600">双端协同</a>
           </nav>
           <div className="flex items-center gap-2">
-            <Link href="/login" className="rounded-xl px-3.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
-              登录
-            </Link>
-            <Link href="/register" className={btnPrimarySm}>
-              免费注册
-            </Link>
+            {isAdmin ? (
+              <Link href="/admin" className={btnPrimarySm}>
+                <ShieldCheck size={14} />
+                进入管理后台
+              </Link>
+            ) : (
+              <Link href="/login" className="rounded-xl px-3.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+                管理员登录
+              </Link>
+            )}
           </div>
         </div>
       </header>
@@ -113,17 +137,19 @@ export default async function LandingPage() {
               知径根据你的年级、目标和薄弱科目，用 AI 生成全程学习计划，并在每一天陪你答疑、复盘错题、追踪学情——像一位 24 小时在线的私人教研团队。
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Link href="/register?role=student" className={btnPrimaryLg}>
-                <GraduationCap size={18} />
-                我是学生，开始规划
+              <a href="#download" className={btnPrimaryLg}>
+                <Download size={18} />
+                下载 Android 客户端
                 <ArrowRight size={17} />
-              </Link>
-              <Link href="/register?role=mentor" className={btnSecondaryLg}>
-                <Users size={17} />
-                我是家长 / 老师
-              </Link>
+              </a>
+              <a href="#how" className={btnSecondaryLg}>
+                <Smartphone size={17} />
+                了解使用流程
+              </a>
             </div>
-            <p className="mt-5 text-sm text-slate-500">注册即可使用，AI 能力已由平台统一接入，无需任何配置</p>
+            <p className="mt-5 text-sm text-slate-500">
+              {hasDownload ? "Android 版已发布" : "Android 版内测中"} · AI 能力由平台统一接入，安装后登录即用，无需任何配置
+            </p>
           </div>
 
           {/* 右侧产品示意 */}
@@ -190,6 +216,74 @@ export default async function LandingPage() {
               <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
                 这道题先做受力分析：物体沿斜面下滑时，摩擦力方向沿斜面向上，大小 f = μN，再结合牛顿第二定律列方程……
               </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 下载 Android 客户端 */}
+      <section id="download" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-10 sm:px-6 lg:py-16">
+        <div className="overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-white via-indigo-50/50 to-violet-50/60 shadow-xl shadow-indigo-100/60">
+          <div className="grid grid-cols-1 items-center gap-10 p-6 sm:p-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 lg:p-12">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-semibold text-indigo-700">
+                <Smartphone size={13} />
+                Android 客户端
+              </span>
+              <h2 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">下载知径 Android 客户端</h2>
+              <p className="mt-4 leading-relaxed text-slate-600">
+                知径的学习功能已全面迁移至 Android 客户端：AI 学习计划、每日辅导、错题本、测验测评与学情报告都在手机里完成，打开即学。
+              </p>
+              <ul className="mt-5 space-y-2.5 text-sm text-slate-600">
+                {DOWNLOAD_POINTS.map((p) => (
+                  <li key={p} className="flex items-start gap-2">
+                    <Check size={16} className="mt-0.5 shrink-0 text-indigo-500" />
+                    {p}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+                {hasDownload ? (
+                  <a href={ANDROID_APP.downloadUrl} target="_blank" rel="noreferrer" className={btnPrimaryLg}>
+                    <Download size={18} />
+                    立即下载安装包（APK）
+                  </a>
+                ) : (
+                  <span className={`${btnPrimaryLg} cursor-not-allowed opacity-60`} aria-disabled="true">
+                    <Download size={18} />
+                    安装包即将发布
+                  </span>
+                )}
+                <span className="text-xs text-slate-400">{versionText}</span>
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-slate-500">
+                {hasDownload
+                  ? "下载遇到问题？请确认手机已允许浏览器安装应用，或联系平台管理员获取帮助。"
+                  : "Android 版正在内测中，安装包即将发布；内测同学请联系平台管理员获取安装包与账号，发布后本页会第一时间开放下载。"}
+              </p>
+              <p className="mt-2 text-xs text-slate-400">网页端仅保留产品介绍与管理后台，学习功能请使用知径 Android 客户端。</p>
+            </div>
+
+            <div className={`${cardCls} rounded-2xl p-5 sm:p-6`}>
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                  <ClipboardCheck size={16} />
+                </span>
+                <h3 className="text-base font-semibold text-slate-900">安装步骤</h3>
+              </div>
+              <ol className="mt-5 space-y-4">
+                {DOWNLOAD_STEPS.map((s, i) => (
+                  <li key={s.title} className="flex gap-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-xs font-bold text-white shadow-sm shadow-indigo-200">
+                      {i + 1}
+                    </span>
+                    <div>
+                      <div className="text-sm font-medium text-slate-800">{s.title}</div>
+                      <div className="mt-0.5 text-xs leading-relaxed text-slate-500">{s.desc}</div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
         </div>
@@ -272,10 +366,10 @@ export default async function LandingPage() {
                 </li>
               ))}
             </ul>
-            <Link href="/register?role=student" className="mt-7 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50">
-              学生免费注册
+            <a href="#download" className="mt-7 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50">
+              在 Android 客户端使用
               <ArrowRight size={16} />
-            </Link>
+            </a>
           </div>
           <div className={`${cardCls} p-8`}>
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
@@ -291,13 +385,13 @@ export default async function LandingPage() {
                 </li>
               ))}
             </ul>
-            <Link
-              href="/register?role=mentor"
+            <a
+              href="#download"
               className="mt-7 inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-medium text-violet-700 transition hover:bg-violet-50"
             >
-              家长 / 老师注册
+              在 Android 客户端使用
               <ArrowRight size={16} />
-            </Link>
+            </a>
           </div>
         </div>
       </section>
@@ -308,18 +402,25 @@ export default async function LandingPage() {
           <div className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-20 -right-10 h-64 w-64 rounded-full bg-fuchsia-400/20 blur-3xl" />
           <Brain size={32} className="mx-auto text-indigo-200" />
-          <h2 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">现在开始，定制你的第一份 AI 学习计划</h2>
+          <h2 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">把知径装进口袋，让每一天的学习都有规划</h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-indigo-100 sm:text-base">
-            填写学情档案只需一分钟，AI 会为你拆解阶段目标、每周节奏和今天的任务清单。
+            下载知径 Android 客户端，用平台发放的账号登录，一分钟填写学情档案，AI 会为你拆解阶段目标、每周节奏和今天的任务清单。
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link href="/register?role=student" className="inline-flex items-center gap-1.5 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-indigo-700 shadow-lg transition hover:bg-indigo-50">
-              <Target size={17} />
-              免费注册，生成学习计划
-            </Link>
-            <Link href="/login" className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 px-6 py-3 text-sm font-medium text-white transition hover:bg-white/10">
-              已有账号，直接登录
-            </Link>
+            <a href="#download" className="inline-flex items-center gap-1.5 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-indigo-700 shadow-lg transition hover:bg-indigo-50">
+              <Download size={17} />
+              下载知径 Android 客户端
+            </a>
+            {isAdmin ? (
+              <Link href="/admin" className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 px-6 py-3 text-sm font-medium text-white transition hover:bg-white/10">
+                <ShieldCheck size={17} />
+                进入管理后台
+              </Link>
+            ) : (
+              <Link href="/login" className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 px-6 py-3 text-sm font-medium text-white transition hover:bg-white/10">
+                管理员登录
+              </Link>
+            )}
           </div>
         </div>
       </section>
@@ -332,12 +433,24 @@ export default async function LandingPage() {
             <span>© 2026 知径 · 高中 AI 学习规划与辅导平台</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-400">
+            <a href="#download" className="transition hover:text-indigo-600">
+              下载 App
+            </a>
             <Link href="/terms" className="transition hover:text-indigo-600">
               用户协议
             </Link>
             <Link href="/privacy" className="transition hover:text-indigo-600">
               隐私政策
             </Link>
+            {isAdmin ? (
+              <Link href="/admin" className="transition hover:text-indigo-600">
+                管理后台
+              </Link>
+            ) : (
+              <Link href="/login" className="transition hover:text-indigo-600">
+                管理员登录
+              </Link>
+            )}
             <span>AI 生成内容仅供参考</span>
           </div>
         </div>

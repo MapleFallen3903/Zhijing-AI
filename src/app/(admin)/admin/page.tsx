@@ -211,7 +211,7 @@ export default function AdminPage() {
         },
       });
       setCreateMsg(
-        `已创建${res.user.role === "student" ? "学生" : "家长 / 老师"}账号「${res.user.username}」，请把用户名和密码发给对方，对方在登录页直接登录即可。`
+        `已创建${res.user.role === "student" ? "学生" : "家长 / 老师"}账号「${res.user.username}」，请把用户名和密码发给对方，对方在知径 Android 客户端登录即可使用。`
       );
       setNewUsername("");
       setNewPassword("");
@@ -428,7 +428,7 @@ export default function AdminPage() {
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-slate-800">开放新用户注册</span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-slate-400">
-                  {regOpen ? "当前任何人都可以注册学生 / 家长 / 老师账号" : "当前已关闭注册，新用户无法注册，已有账号不受影响"}
+                  {regOpen ? "当前任何人都可以在 Android 客户端注册学生 / 家长 / 老师账号" : "当前已关闭注册，新用户无法注册，已有账号不受影响"}
                 </span>
               </span>
               <input
@@ -599,7 +599,7 @@ export default function AdminPage() {
             </div>
           )}
           <p className="mt-3 text-xs leading-relaxed text-slate-400">
-            通过这里创建的账号均为普通用户（不会成为管理员），不受「开放新用户注册」开关影响；对方登录后即可直接使用。
+            通过这里创建的账号均为普通用户（不会成为管理员），不受「开放新用户注册」开关影响；对方在知径 Android 客户端登录后即可直接使用。
           </p>
         </div>
 
