@@ -30,7 +30,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/api/ai/status').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 30s
       timeout: 5s
@@ -43,7 +43,8 @@ services:
     depends_on:
       - app
     environment:
-      DOMAIN: ${DOMAIN:-}
+      # 未设置 DOMAIN 时默认 :80（仅 HTTP）；Caddy 里写成空字符串会导致配置解析失败
+      DOMAIN: ${DOMAIN:-:80}
       TZ: Asia/Shanghai
     ports:
       - "80:80"
