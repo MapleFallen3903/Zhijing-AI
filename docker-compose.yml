@@ -1,0 +1,59 @@
+# 知径 · Docker Compose 一键部署（适用于阿里云 99 元 ECS / Ubuntu 24.04）
+#
+# 用法（在项目根目录）：
+#   1. 按需创建 .env，填写 DOMAIN=你的域名（无域名可不填，直接用 http://服务器IP 访问）
+#   2. docker compose up -d --build
+#   3. 浏览器打开 http://服务器IP 或 https://你的域名，注册第一个账号（自动成为管理员）
+#
+# 数据保存在宿主机 ./data/app.db（挂载到容器 /app/data），备份在 ./data/backups/
+# 详见 DEPLOY.md
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATA_DIR: /app/data
+      TZ: Asia/Shanghai
+      # 可选：在 .env 中同时填写以下三项，用环境变量强制锁定平台 AI（管理后台变为只读）
+      # 一般留空即可，部署后在「管理后台 → 平台 AI 接口」里配置更方便
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/ai/status').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:-}
+      TZ: Asia/Shanghai
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

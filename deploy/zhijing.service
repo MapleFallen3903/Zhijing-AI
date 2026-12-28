@@ -1,0 +1,29 @@
+# 知径 · systemd 服务（裸机部署，不使用 Docker 时使用）
+# 安装步骤见 DEPLOY.md「不使用 Docker 的裸机方式」：
+#   sudo cp deploy/zhijing.service /etc/systemd/system/zhijing.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now zhijing
+#
+# 应用以 standalone 方式运行（npm run build 后生成 .next/standalone/server.js），
+# 仅监听本机 127.0.0.1:3000，由 Caddy 对外提供 80/443。
+
+[Unit]
+Description=Zhijing - AI study planning platform
+After=network.target
+
+[Service]
+Type=simple
+User=zhijing
+Group=zhijing
+WorkingDirectory=/opt/zhijing
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+Environment=DATA_DIR=/opt/zhijing/data
+# 可选：如需用环境变量强制锁定平台 AI，可在 /opt/zhijing/.env.local 中填写 AI_BASE_URL / AI_API_KEY / AI_MODEL
+EnvironmentFile=-/opt/zhijing/.env.local
+ExecStart=/usr/bin/node /opt/zhijing/.next/standalone/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

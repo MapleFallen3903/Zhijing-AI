@@ -1,0 +1,14 @@
+# 知径 · Caddy 反向代理配置（Docker Compose 使用，挂载到容器的 /etc/caddy/Caddyfile）
+#
+# 在项目根目录的 .env 中设置 DOMAIN：
+#   DOMAIN=zhijing.example.com  → Caddy 自动申请并续期 HTTPS 证书（需域名已解析到本机公网 IP，且安全组放行 80/443）
+#   不设置 DOMAIN               → 仅监听 HTTP 80 端口，直接用 http://服务器IP 访问（内测阶段够用）
+#
+# flush_interval -1：AI 辅导的流式回复（SSE）逐段实时推送到浏览器，不被缓冲
+
+{$DOMAIN::80} {
+	encode zstd gzip
+	reverse_proxy app:3000 {
+		flush_interval -1
+	}
+}

@@ -1,0 +1,16 @@
+# 知径 · Caddy 反向代理配置（裸机部署、不使用 Docker 时使用）
+# 复制到 /etc/caddy/Caddyfile 后执行：systemctl reload caddy
+#
+# 有域名（推荐）：把下面第一行的 :80 改成你的域名，例如 zhijing.example.com
+#   Caddy 会自动申请并续期 HTTPS 证书（需域名已解析到本机公网 IP，且安全组放行 80/443）
+# 只有 IP：保持 :80 即可，直接用 http://服务器IP 访问
+#
+# 应用通过 systemd 监听在 127.0.0.1:3000（见 deploy/zhijing.service）
+# flush_interval -1：AI 辅导的流式回复（SSE）逐段实时推送到浏览器，不被缓冲
+
+:80 {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000 {
+		flush_interval -1
+	}
+}
