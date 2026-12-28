@@ -257,14 +257,14 @@ export function AuthScreen({
           <div className="space-y-4">
             <div>
               <GlassDialogTitle>服务器设置</GlassDialogTitle>
-              <GlassDialogDescription>模拟器访问本机用 http://10.0.2.2:端口</GlassDialogDescription>
+              <GlassDialogDescription>默认：http://8.140.252.186</GlassDialogDescription>
             </div>
             <GlassInput
               size="lg"
               className="w-full"
               value={serverInput}
               onValueChange={(v) => setServerInput(v)}
-              placeholder="https://your-domain.com"
+              placeholder="http://8.140.252.186"
               clearLabel="清除"
               autoCapitalize="none"
               aria-label="服务器地址"

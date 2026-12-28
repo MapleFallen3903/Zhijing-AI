@@ -288,7 +288,7 @@ export function MeScreen({
           <GlassDialogTitle>服务器地址</GlassDialogTitle>
           <GlassDialogDescription>保存后需重新登录</GlassDialogDescription>
           <div className="space-y-2">
-            <GlassInput size="lg" className="w-full" value={serverInput} onValueChange={setServerInput} placeholder="http://10.0.2.2:3100" clearLabel="清除" autoCapitalize="none" aria-label="服务器地址" />
+            <GlassInput size="lg" className="w-full" value={serverInput} onValueChange={setServerInput} placeholder="http://8.140.252.186" clearLabel="清除" autoCapitalize="none" aria-label="服务器地址" />
             {serverError && <p className="text-xs text-[#dc2626]">{serverError}</p>}
           </div>
           <GlassDialogFooter stack={false}>
