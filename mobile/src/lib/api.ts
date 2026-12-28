@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin, type Plugin } from "@capacitor/core";
 
-export const DEFAULT_SERVER = "https://c26d12350a9258.app.lhr.life";
+export const DEFAULT_SERVER = "http://8.140.252.186";
 const SERVER_KEY = "zj_server_url";
 
 type StreamEvent = {
@@ -37,7 +37,7 @@ export function normalizeServerUrl(raw: string): string {
 
 export function getServerUrl(): string {
   const saved = localStorage.getItem(SERVER_KEY);
-  if (saved !== null) return saved;
+  if (saved !== null && saved !== "https://c26d12350a9258.app.lhr.life") return saved;
   return isNative() ? DEFAULT_SERVER : "";
 }
 
