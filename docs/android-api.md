@@ -294,7 +294,7 @@ interface ChatSession {
 interface ChatMessage {
   id: number;
   role: "user" | "assistant";
-  content: string;           // 可能包含 Markdown 与 LaTeX 公式（$...$ / $$...$$）
+  content: string;           // 可能包含 Markdown、LaTeX 公式（$...$ / $$...$$）及 plot / svg 图形代码块（见 6.6）
   createdAt: string;
 }
 ```
@@ -902,7 +902,7 @@ Cache-Control: no-cache, no-transform
 X-Accel-Buffering: no
 ```
 
-响应体是 **HTTP chunked 纯文本流**（不是 JSON、不是 SSE）：AI 每生成一段就推送一段原始文本（UTF-8），客户端把收到的所有文本按顺序拼接即为完整回复。回复内容可能包含 Markdown 语法和 LaTeX 公式（`$...$`、`$$...$$`），建议用 Markdown + 公式渲染组件展示。
+响应体是 **HTTP chunked 纯文本流**（不是 JSON、不是 SSE）：AI 每生成一段就推送一段原始文本（UTF-8），客户端把收到的所有文本按顺序拼接即为完整回复。回复内容可能包含 Markdown 语法和 LaTeX 公式（`$...$`、`$$...$$`），建议用 Markdown + 公式渲染组件展示；部分回复还会包含 `plot`（函数图像）和 `svg`（受力分析图等示意图）图形代码块，格式与渲染方式见下文「[辅导回复中的图形代码块（plot / svg）](#辅导回复中的图形代码块plot--svg)」。
 
 **流式请求的行为细节（请在 App 端按此处理）：**
 
@@ -953,6 +953,64 @@ client.newCall(req).enqueue(object : Callback {
     }
 })
 ```
+
+#### 辅导回复中的图形代码块（plot / svg）
+
+AI 辅导回复除 Markdown 与 LaTeX 外，还可能出现两类**图形代码块**：系统提示词约定 AI 在讲解函数图像、受力分析、几何/电路/运动示意图等确实需要看图的内容时生成，不是每条回复都有，每次回复最多约 2 个。服务端不做转换——代码块原样存在于流式文本、数据库和历史消息（`GET /api/chats/{id}`）中，由 App 解析并渲染成图。
+
+**1. `plot` —— 数学函数图像（可交互）**
+
+````markdown
+```plot
+{"expr":"a*x^2 + b*x + c","params":{"a":{"value":1,"min":-5,"max":5,"step":0.1},"b":{"value":-2,"min":-5,"max":5,"step":0.1},"c":{"value":1,"min":-5,"max":5,"step":0.1}},"xmin":-6,"xmax":6,"ymin":-6,"ymax":10,"points":[[1,0,"顶点 (1, 0)"]]}
+```
+````
+
+代码块内容是**单行 JSON 对象**，字段如下（未知字段请忽略）：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `expr` | string \| string[] | 是 | 函数表达式，自变量为 `x`。多条曲线时为字符串数组，如 `["x^2","2*x"]`，客户端统一按数组处理。运算：`+ - * / ^` 与括号；函数：`sin cos tan asin acos atan sqrt abs exp ln lg`（`ln` 为自然对数，`lg` 为以 10 为底）；常数：`pi`、`e`。AI 会显式写出乘号（`2*x` 而非 `2x`）。 |
+| `params` | object | 否 | 可调参数（滑块）。键名与 `expr` 中的字母一致，值为 `{ "value": 初值, "min": 最小, "max": 最大, "step": 步长 }`。有 `params` 时建议显示滑块，拖动时实时重算并重绘。 |
+| `xmin` / `xmax` | number | 否 | x 轴显示范围；缺省按 `-10`～`10`。 |
+| `ymin` / `ymax` | number | 否 | y 轴显示范围；缺省时客户端按采样结果自适应。 |
+| `points` | array | 否 | 标注点列表，每项 `[x, y, 标签?]`，如 `[[1,0,"顶点 (1, 0)"]]`，在图上画点并标文字。 |
+
+渲染建议：
+
+- 用 WebView + 现成绘图库（如 JSXGraph、function-plot）或 Canvas 自绘；至少画出坐标轴、刻度与网格。
+- 多条曲线用不同颜色；采样时遇到无定义点（除零、负数开方等，结果为 NaN / Infinity）要断开不连线。
+- 交互（推荐）：拖动平移、双指缩放；`params` 滑块变化时曲线与 `points` 同步重绘，适合讲"参数对图像的影响"这类题。
+- 解析失败（JSON 非法等）时退回按普通代码文本展示，不要崩溃或丢弃内容。
+
+**2. `svg` —— 物理受力分析图及其他示意图（静态）**
+
+````markdown
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/>
+    </marker>
+  </defs>
+  <!-- 物体、受力箭头、标注文字等 -->
+  <line x1="200" y1="150" x2="200" y2="60" stroke="#dc2626" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="208" y="72" font-size="15" fill="#dc2626">N</text>
+</svg>
+```
+````
+
+- 代码块内容是一段**完整、自包含**的 `<svg xmlns="http://www.w3.org/2000/svg" viewBox="…">…</svg>`，只用基本图形元素（`line` `rect` `circle` `ellipse` `polygon` `polyline` `path` `text` `g` `defs` `marker`）；系统提示词已要求不出现 `<script>`、`<image>`、`<foreignObject>`、外链资源或外部字体。
+- 渲染：在 WebView 里套一层 HTML 显示即可，例如 `webView.loadDataWithBaseURL(null, "<html><body style='margin:0;background:#fff'>" + svg + "</body></html>", "text/html", "utf-8", null)`，并给 `svg` 加样式 `svg{width:100%;height:auto;display:block}`；**建议关闭 WebView 的 JavaScript 和网络加载**（静态 SVG 不需要）。
+- 浅色背景可避免深色模式下描边/文字看不清；SVG 自带 `viewBox`，宽度跟随容器即可自适应高度。
+- 受力图里的字母（`G`、`N`、`f`、`F₁` 等）就在 SVG 的 `<text>` 中，App 无需解析物理含义。
+
+**解析与流式处理：**
+
+1. 按 Markdown 围栏代码块解析：语言标记为小写 `plot` / `svg` 的代码块交给图形组件渲染；其他语言标记的代码块照常按代码展示。
+2. 流式输出时代码块是逐字到达的：闭合的 ```` ``` ```` 出现前不要渲染半截图形（可先按普通文本显示代码，闭合后替换为图形）；已闭合的代码块在后续增量到达时保持不变。
+3. 历史消息（`GET /api/chats/{id}`）里是最终完整文本，用同一套解析逻辑；没有这两类代码块的旧消息照常按 Markdown + LaTeX 渲染。
+4. 回复中途出错（末尾追加 `生成中断：…` 或 `[错误] …`）时，未闭合的图形代码块按普通文本展示即可。
 
 ### 6.7 错题本
 
@@ -1310,6 +1368,7 @@ class AuthInterceptor(private val tokenProvider: () -> String?) : Interceptor {
 ### 9.4 渲染与展示
 
 - AI 辅导回复、周报内容、计划概览、辅导建议等为 **Markdown**，且可能含 LaTeX 公式（`$...$` 行内、`$$...$$` 块级）。建议：Markdown 渲染库（如 Markwon）+ 数学公式渲染（如 Markwon ext-latex / 或 WebView + KaTeX）；若暂不支持公式，至少保留 `$...$` 原文，不要丢弃文本。
+- AI 辅导回复还可能出现 `plot`（函数图像 JSON 规格）和 `svg`（受力分析图等示意图）两类图形代码块，见 [6.6 辅导回复中的图形代码块](#辅导回复中的图形代码块plot--svg)；请交给图形组件渲染，暂不支持时按普通代码文本展示即可，不要丢弃。
 - 日期：服务端"今天"是服务器本地日期（北京时间）。`last7` 等由服务端计算好并带 `label`（"今天" / "周一"…），可直接展示；时间戳用 `createdAt` 等转本地时区格式化。
 - 测验未提交时题干里 `answer` / `explanation` 为空是正常的（服务端防作弊），提交后再展示解析。
 - 图片目前没有头像上传等能力（无用户头像字段）。
