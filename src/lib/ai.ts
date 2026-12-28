@@ -197,6 +197,11 @@ function endpoint(baseUrl: string): string {
   return base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
 }
 
+// 混元 hy4-flash 等推理模型的思考 token 计入 max_tokens，不关闭思考时结构化任务容易把额度全花在思考上、正文为空
+function thinkingOff(cfg: AIConfig): { thinking?: { type: "disabled" } } {
+  return /hunyuan|tencentmaas/i.test(cfg.baseUrl) || /^hy\d/i.test(cfg.model) ? { thinking: { type: "disabled" } } : {};
+}
+
 export async function chatComplete(
   userId: number,
   messages: AIMessage[],
@@ -215,6 +220,7 @@ export async function chatComplete(
         temperature: opts.temperature ?? 0.6,
         max_tokens: opts.maxTokens ?? 4096,
         stream: false,
+        ...thinkingOff(cfg),
       }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 180000),
     });
@@ -359,8 +365,9 @@ export async function testAIConnection(input: { baseUrl?: string; apiKey?: strin
       body: JSON.stringify({
         model: cfg.model,
         messages: [{ role: "user", content: "请只回复四个字：连接成功" }],
-        max_tokens: 20,
+        max_tokens: 100,
         stream: false,
+        ...thinkingOff(cfg),
       }),
       signal: AbortSignal.timeout(30000),
     });
