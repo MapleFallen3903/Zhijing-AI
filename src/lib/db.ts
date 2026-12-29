@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS beta_applications (
   nickname TEXT NOT NULL,
   username TEXT NOT NULL,
   contact TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'student',
+  grade TEXT,
   status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL
 );
@@ -190,6 +192,13 @@ function migrate(db: DatabaseSync): void {
   const admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE is_admin = 1").get() as { n: number };
   if (Number(admins.n) === 0) {
     db.exec("UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users)");
+  }
+  const appCols = db.prepare("PRAGMA table_info(beta_applications)").all() as { name: string }[];
+  if (!appCols.some((c) => c.name === "role")) {
+    db.exec("ALTER TABLE beta_applications ADD COLUMN role TEXT NOT NULL DEFAULT 'student'");
+  }
+  if (!appCols.some((c) => c.name === "grade")) {
+    db.exec("ALTER TABLE beta_applications ADD COLUMN grade TEXT");
   }
 }
 

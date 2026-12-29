@@ -127,7 +127,7 @@ async function main() {
       "GET /apply 返回 200（内测资格申请页，含表单字段与隐私提示）",
       applyPage.status === 200 &&
         typeof applyPage.data === "string" &&
-        ["申请内测资格", "昵称", "希望使用的用户名", "联系方式", "提交申请", "信息保护"].every((k) => applyPage.data.includes(k)),
+        ["申请内测资格", "昵称", "身份", "年级", "希望使用的用户名", "联系方式", "提交申请", "信息保护"].every((k) => applyPage.data.includes(k)),
       applyPage.status
     );
     check(
@@ -759,7 +759,7 @@ async function main() {
   section("内测资格申请：官网在线申请，管理员在后台审核处理");
   {
     const appUser = "apply_" + suffix;
-    const s0 = await anon.post("/api/beta-applications", { nickname: "小测", username: appUser, contact: "QQ 123456789" });
+    const s0 = await anon.post("/api/beta-applications", { nickname: "小测", role: "student", grade: "高一", username: appUser, contact: "QQ 123456789" });
     check(
       "未登录访客可提交内测申请",
       s0.status === 200 && s0.data.ok === true && typeof s0.data.message === "string" && s0.data.message.includes("管理员"),
@@ -769,15 +769,26 @@ async function main() {
 
     const e1 = await anon.post("/api/beta-applications", { username: appUser, contact: "x@y.com" });
     check("申请缺昵称返回 400", e1.status === 400 && e1.data.error === "请填写昵称", e1.data);
-    const e2 = await anon.post("/api/beta-applications", { nickname: "小明", username: "ab", contact: "x@y.com" });
+    const e2 = await anon.post("/api/beta-applications", { nickname: "小明", role: "student", grade: "高一", username: "ab", contact: "x@y.com" });
     check("申请非法用户名返回 400", e2.status === 400 && String(e2.data.error).includes("用户名"), e2.data);
-    const e3 = await anon.post("/api/beta-applications", { nickname: "小明", username: "applyx_" + suffix, contact: "" });
+    const e3 = await anon.post("/api/beta-applications", { nickname: "小明", role: "student", grade: "高一", username: "applyx_" + suffix, contact: "" });
     check("申请缺联系方式返回 400", e3.status === 400 && e3.data.error === "请填写联系方式", e3.data);
-    const e4 = await anon.post("/api/beta-applications", { nickname: "小明", username: "applyx_" + suffix, contact: "a".repeat(101) });
+    const e4 = await anon.post("/api/beta-applications", { nickname: "小明", role: "student", grade: "高一", username: "applyx_" + suffix, contact: "a".repeat(101) });
     check("申请联系方式过长返回 400", e4.status === 400 && String(e4.data.error).includes("联系方式"), e4.data);
-    const e5 = await anon.post("/api/beta-applications", { nickname: "小明", username: "stu_" + suffix, contact: "x@y.com" });
+    const e5 = await anon.post("/api/beta-applications", { nickname: "小明", role: "student", grade: "高一", username: "stu_" + suffix, contact: "x@y.com" });
     check("申请已注册的用户名返回 400", e5.status === 400 && e5.data.error === "该用户名已被使用，请换一个", e5.data);
-    const dup = await anon.post("/api/beta-applications", { nickname: "小测2", username: appUser, contact: "wechat: abc" });
+    const eRole = await anon.post("/api/beta-applications", { nickname: "小明", username: "applyx_" + suffix, contact: "x@y.com" });
+    check("申请缺身份返回 400", eRole.status === 400 && eRole.data.error === "请选择身份", eRole.data);
+    const eRole2 = await anon.post("/api/beta-applications", { nickname: "小明", role: "admin", username: "applyx_" + suffix, contact: "x@y.com" });
+    check("申请非法身份返回 400", eRole2.status === 400 && eRole2.data.error === "请选择身份", eRole2.data);
+    const eGrade1 = await anon.post("/api/beta-applications", { nickname: "小明", role: "student", username: "applyx_" + suffix, contact: "x@y.com" });
+    check("学生申请缺年级返回 400", eGrade1.status === 400 && eGrade1.data.error === "请选择年级", eGrade1.data);
+    const eGrade2 = await anon.post("/api/beta-applications", { nickname: "小明", role: "student", grade: "初一", username: "applyx_" + suffix, contact: "x@y.com" });
+    check("学生申请非法年级返回 400", eGrade2.status === 400 && eGrade2.data.error === "请选择年级", eGrade2.data);
+    const mentorUser = "applyt_" + suffix;
+    const sm = await anon.post("/api/beta-applications", { nickname: "王老师", role: "mentor", grade: "高一", username: mentorUser, contact: "wechat: wang_teacher" });
+    check("家长 / 老师身份可提交内测申请", sm.status === 200 && sm.data.ok === true, sm.data);
+    const dup = await anon.post("/api/beta-applications", { nickname: "小测2", role: "student", grade: "高二", username: appUser, contact: "wechat: abc" });
     check("同一用户名待审核时重复申请返回 400", dup.status === 400 && String(dup.data.error).includes("待审核"), dup.data);
 
     const honeypot = await anon.post("/api/beta-applications", {
@@ -802,14 +813,22 @@ async function main() {
     const la = await stu.get("/api/admin/applications");
     const appRow = (la.data.applications || []).find((a) => a.username === appUser);
     check(
-      "管理员可查看内测申请列表（含昵称、用户名、联系方式、待处理状态）",
+      "管理员可查看内测申请列表（含昵称、用户名、联系方式、身份年级、待处理状态）",
       la.status === 200 &&
         appRow &&
         appRow.nickname === "小测" &&
         appRow.contact === "QQ 123456789" &&
+        appRow.role === "student" &&
+        appRow.grade === "高一" &&
         appRow.status === "pending" &&
         typeof appRow.createdAt === "string",
       la.data
+    );
+    const mentorRow = (la.data.applications || []).find((a) => a.username === mentorUser);
+    check(
+      "申请列表：家长 / 老师身份的申请不记录年级",
+      !!mentorRow && mentorRow.nickname === "王老师" && mentorRow.role === "mentor" && mentorRow.grade === null,
+      mentorRow
     );
     check("蜜罐提交未写入申请列表", !(la.data.applications || []).some((a) => a.username === "bot_" + suffix), (la.data.applications || []).map((a) => a.username));
 
@@ -828,7 +847,7 @@ async function main() {
     check("修改不存在的申请返回 404", p4.status === 404, p4.data);
 
     const delUser = "applydel_" + suffix;
-    await anon.post("/api/beta-applications", { nickname: "待删", username: delUser, contact: "tel 13800000000" });
+    await anon.post("/api/beta-applications", { nickname: "待删", role: "student", grade: "高三", username: delUser, contact: "tel 13800000000" });
     const la2 = await stu.get("/api/admin/applications");
     const delId = (la2.data.applications || []).find((a) => a.username === delUser)?.id;
     const d1 = await stu.del("/api/admin/applications?id=" + delId);
@@ -844,14 +863,15 @@ async function main() {
       (la3.data.applications || []).map((a) => a.id)
     );
     await stu.del("/api/admin/applications?id=" + appId);
+    if (mentorRow) await stu.del("/api/admin/applications?id=" + mentorRow.id);
 
-    // 同一 IP 10 分钟内最多成功提交 5 条：前面已成功 2 条（appUser、delUser），再成功 3 条后触发限流
+    // 同一 IP 10 分钟内最多成功提交 5 条：前面已成功 3 条（appUser、家长/老师、delUser），再成功 2 条后触发限流
     let rlStatus = 200;
     let rlErr = "";
     const rlIds = [];
     for (let i = 0; i < 5; i++) {
       const u = `applyrl${i}_${suffix}`;
-      const r = await anon.post("/api/beta-applications", { nickname: "限流" + i, username: u, contact: `rl${i}@example.com` });
+      const r = await anon.post("/api/beta-applications", { nickname: "限流" + i, role: "student", grade: "高一", username: u, contact: `rl${i}@example.com` });
       rlStatus = r.status;
       if (r.status === 200) {
         const l = await stu.get("/api/admin/applications");

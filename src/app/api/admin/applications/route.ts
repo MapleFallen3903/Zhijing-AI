@@ -6,13 +6,15 @@ interface ApplicationRow {
   nickname: string;
   username: string;
   contact: string;
+  role: string;
+  grade: string | null;
   status: string;
   createdAt: string;
 }
 
 function listApplications(): ApplicationRow[] {
   return all<ApplicationRow>(
-    "SELECT id, nickname, username, contact, status, created_at AS createdAt FROM beta_applications ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC"
+    "SELECT id, nickname, username, contact, role, grade, status, created_at AS createdAt FROM beta_applications ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC"
   );
 }
 

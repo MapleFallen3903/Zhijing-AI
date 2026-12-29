@@ -8,7 +8,7 @@ import { cardCls } from "@/lib/styles";
 
 export const metadata: Metadata = {
   title: "申请内测资格",
-  description: "填写知径 Android 客户端内测资格申请表：昵称、希望使用的用户名和联系方式，管理员审核后会与你联系。",
+  description: "填写知径 Android 客户端内测资格申请表：昵称、身份、年级、希望使用的用户名和联系方式，管理员审核后会与你联系。",
 };
 
 export default function ApplyPage() {

@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { CheckCircle2, Send } from "lucide-react";
 import { api } from "@/lib/client";
+import { GRADES } from "@/lib/subjects";
 import { btnPrimaryBlock, inputCls, labelCls } from "@/lib/styles";
 import { ErrorBanner, Spinner } from "./ui";
 
 export default function ApplyForm() {
   const [nickname, setNickname] = useState("");
+  const [role, setRole] = useState<"student" | "mentor">("student");
+  const [grade, setGrade] = useState("");
   const [username, setUsername] = useState("");
   const [contact, setContact] = useState("");
   const [website, setWebsite] = useState("");
@@ -21,6 +24,10 @@ export default function ApplyForm() {
     setError("");
     if (!nickname.trim()) {
       setError("请填写昵称");
+      return;
+    }
+    if (role === "student" && !grade) {
+      setError("请选择年级");
       return;
     }
     if (!username.trim()) {
@@ -38,7 +45,14 @@ export default function ApplyForm() {
     setLoading(true);
     try {
       const res = await api<{ ok: boolean; message?: string }>("/api/beta-applications", {
-        json: { nickname: nickname.trim(), username: username.trim(), contact: contact.trim(), website },
+        json: {
+          nickname: nickname.trim(),
+          role,
+          grade: role === "student" ? grade : "",
+          username: username.trim(),
+          contact: contact.trim(),
+          website,
+        },
       });
       setDone(res.message || "申请已提交！管理员审核后会通过你填写的联系方式与你联系。");
     } catch (err) {
@@ -81,6 +95,40 @@ export default function ApplyForm() {
           maxLength={20}
           autoComplete="nickname"
         />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div>
+          <label className={labelCls} htmlFor="apply-role">
+            身份
+          </label>
+          <select
+            id="apply-role"
+            className={inputCls}
+            value={role}
+            onChange={(e) => setRole(e.target.value === "mentor" ? "mentor" : "student")}
+          >
+            <option value="student">学生</option>
+            <option value="mentor">家长 / 老师</option>
+          </select>
+        </div>
+        {role === "student" && (
+          <div>
+            <label className={labelCls} htmlFor="apply-grade">
+              年级
+            </label>
+            <select id="apply-grade" className={inputCls} value={grade} onChange={(e) => setGrade(e.target.value)}>
+              <option value="" disabled>
+                请选择年级
+              </option>
+              {GRADES.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       <div>

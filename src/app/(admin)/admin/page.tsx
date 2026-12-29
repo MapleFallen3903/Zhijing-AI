@@ -36,6 +36,8 @@ interface BetaApplicationRow {
   nickname: string;
   username: string;
   contact: string;
+  role: string;
+  grade: string | null;
   status: "pending" | "done";
   createdAt: string;
 }
@@ -282,6 +284,10 @@ export default function AdminPage() {
   function fillIssueForm(app: BetaApplicationRow) {
     setNewUsername(app.username);
     setNewName(app.nickname.slice(0, 20));
+    setNewRole(app.role === "mentor" ? "mentor" : "student");
+    if (app.role !== "mentor" && app.grade && (GRADES as readonly string[]).includes(app.grade)) {
+      setNewGrade(app.grade);
+    }
     setCreateMsg("");
     setCreateErr("");
     document.getElementById("admin-issue")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -597,6 +603,9 @@ export default function AdminPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-slate-900">{a.nickname}</span>
                         <span className="text-xs text-slate-400">希望用户名 @{a.username}</span>
+                        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
+                          {a.role === "mentor" ? "家长 / 老师" : `学生${a.grade ? ` · ${a.grade}` : ""}`}
+                        </span>
                         {a.status === "pending" ? (
                           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700">待处理</span>
                         ) : (
@@ -636,7 +645,7 @@ export default function AdminPage() {
             </div>
           )}
           <p className="mt-3 text-xs leading-relaxed text-slate-400">
-            申请信息只对管理员可见；审核后通过联系方式联系对方，确认后点「填入发号」自动填好用户名和昵称，设置初始密码并创建账号即可。
+            申请信息只对管理员可见；审核后通过联系方式联系对方，确认后点「填入发号」自动填好用户名、昵称、身份和年级，设置初始密码并创建账号即可。
           </p>
         </div>
 
