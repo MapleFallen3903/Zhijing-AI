@@ -13,14 +13,14 @@ export const metadata: Metadata = {
 
 export default function ApplyPage() {
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-b from-indigo-50/60 via-white to-white">
-      <div className="pointer-events-none absolute -left-24 top-24 h-72 w-72 rounded-full bg-violet-300/25 blur-3xl" />
-      <div className="pointer-events-none absolute -right-20 top-1/3 h-80 w-80 rounded-full bg-indigo-300/25 blur-3xl" />
+    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-b from-brand-50/60 via-white to-white">
+      <div className="pointer-events-none absolute -left-24 top-24 h-72 w-72 rounded-full bg-sky-300/25 blur-3xl" />
+      <div className="pointer-events-none absolute -right-20 top-1/3 h-80 w-80 rounded-full bg-brand-300/25 blur-3xl" />
       <header className="relative mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
         <Link href="/">
           <Brand />
         </Link>
-        <Link href="/" className="inline-flex items-center gap-1 text-sm text-slate-500 transition hover:text-indigo-600">
+        <Link href="/" className="inline-flex items-center gap-1 text-sm text-slate-500 transition hover:text-brand-600">
           <ArrowLeft size={15} />
           返回首页
         </Link>
@@ -28,7 +28,7 @@ export default function ApplyPage() {
 
       <main className="relative mx-auto max-w-3xl px-4 pb-20 pt-6 sm:px-6">
         <div className="mx-auto max-w-xl text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white/70 px-3 py-1 text-xs font-medium text-indigo-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-white/70 px-3 py-1 text-xs font-medium text-brand-700">
             <ClipboardList size={13} />
             知径 Android 客户端 · 内测资格申请
           </span>

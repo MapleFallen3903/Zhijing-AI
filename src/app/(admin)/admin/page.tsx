@@ -327,7 +327,7 @@ export default function AdminPage() {
           {/* 平台 AI 接口 */}
           <div className={`${cardCls} p-5 sm:p-6 lg:col-span-3`}>
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                 <Settings size={17} />
               </span>
               <div>
@@ -395,8 +395,8 @@ export default function AdminPage() {
                         onClick={() => applyPreset(p)}
                         className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs transition ${
                           baseUrl === p.baseUrl && model === p.model
-                            ? "border-indigo-500 bg-indigo-50 font-medium text-indigo-700"
-                            : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-600"
+                            ? "border-brand-500 bg-brand-50 font-medium text-brand-700"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-600"
                         }`}
                       >
                         {p.name}
@@ -489,7 +489,7 @@ export default function AdminPage() {
           {/* 注册开关与每日额度 */}
           <div className={`${cardCls} p-5 sm:p-6 lg:col-span-2`}>
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
                 <UserPlus size={17} />
               </span>
               <div>
@@ -508,7 +508,7 @@ export default function AdminPage() {
               <input
                 id="ad-reg-open"
                 type="checkbox"
-                className="h-5 w-5 shrink-0 cursor-pointer accent-indigo-600"
+                className="h-5 w-5 shrink-0 cursor-pointer accent-brand-600"
                 checked={regOpen}
                 onChange={(e) => {
                   setRegOpen(e.target.checked);
@@ -565,7 +565,7 @@ export default function AdminPage() {
         <div className={`${cardCls} p-5 sm:p-6`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600">
                 <ClipboardList size={17} />
               </span>
               <div>
@@ -606,7 +606,7 @@ export default function AdminPage() {
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
                         <span className="text-xs text-slate-400">联系方式</span>
                         <span className="break-all font-medium text-slate-800">{a.contact}</span>
-                        <button type="button" onClick={() => copyContact(a)} className="cursor-pointer text-xs text-indigo-600 transition hover:text-indigo-700">
+                        <button type="button" onClick={() => copyContact(a)} className="cursor-pointer text-xs text-brand-600 transition hover:text-brand-700">
                           {copiedId === a.id ? "已复制" : "复制"}
                         </button>
                       </div>
@@ -643,7 +643,7 @@ export default function AdminPage() {
         {/* 内测发号 */}
         <div id="admin-issue" className={`${cardCls} scroll-mt-24 p-5 sm:p-6`}>
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
               <UserPlus size={17} />
             </span>
             <div>
@@ -810,7 +810,7 @@ export default function AdminPage() {
                       <div className="flex items-center gap-1.5 font-medium text-slate-800">
                         {u.displayName}
                         {u.isAdmin && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-600">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-600">
                             <ShieldCheck size={11} />
                             管理员
                           </span>

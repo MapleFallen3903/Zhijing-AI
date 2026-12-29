@@ -37,7 +37,7 @@ export function PageHeader({ title, desc, action }: { title: string; desc?: stri
 export function LoadingBlock({ label = "加载中…" }: { label?: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-24 text-slate-400">
-      <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
+      <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
       <span className="text-sm">{label}</span>
     </div>
   );
@@ -57,7 +57,7 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white/60 px-6 py-14 text-center">
       {icon && (
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-500">
+        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-500">
           {icon}
         </div>
       )}

@@ -21,7 +21,7 @@ export default function LegalLayout({
           <Link href="/" aria-label="返回知径首页">
             <Brand />
           </Link>
-          <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-indigo-600">
+          <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-brand-600">
             <ArrowLeft size={15} />
             返回首页
           </Link>
@@ -29,7 +29,7 @@ export default function LegalLayout({
       </header>
 
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white/70 px-3 py-1 text-xs font-medium text-indigo-700">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-white/70 px-3 py-1 text-xs font-medium text-brand-700">
           <ShieldCheck size={13} />
           知径平台规则
         </span>
@@ -42,13 +42,13 @@ export default function LegalLayout({
         <footer className="mt-10 flex flex-col items-center justify-between gap-3 text-xs text-slate-400 sm:flex-row">
           <span>© 2026 知径 · 高中 AI 学习规划与辅导平台</span>
           <div className="flex items-center gap-5">
-            <Link href="/terms" className="hover:text-indigo-600">
+            <Link href="/terms" className="hover:text-brand-600">
               用户协议
             </Link>
-            <Link href="/privacy" className="hover:text-indigo-600">
+            <Link href="/privacy" className="hover:text-brand-600">
               隐私政策
             </Link>
-            <Link href="/" className="hover:text-indigo-600">
+            <Link href="/" className="hover:text-brand-600">
               返回首页
             </Link>
           </div>
@@ -62,7 +62,7 @@ export function LegalSection({ index, title, children }: { index: number; title:
   return (
     <section>
       <h2 className="flex items-center gap-2.5 text-base font-semibold text-slate-900 sm:text-lg">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xs font-bold text-indigo-600">{index}</span>
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-xs font-bold text-brand-600">{index}</span>
         {title}
       </h2>
       <div className="mt-3 space-y-2.5 text-sm leading-relaxed text-slate-600 sm:pl-[34px]">{children}</div>

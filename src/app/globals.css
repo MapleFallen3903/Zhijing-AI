@@ -4,6 +4,19 @@
 @theme {
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 品牌蓝色阶：500 与 Android 图标主色 #3291FF 一致 */
+  --color-brand-50: #eff7ff;
+  --color-brand-100: #dbedff;
+  --color-brand-200: #bfe0ff;
+  --color-brand-300: #92ccff;
+  --color-brand-400: #5cb3ff;
+  --color-brand-500: #3291ff;
+  --color-brand-600: #1a73e8;
+  --color-brand-700: #155fc4;
+  --color-brand-800: #174f9e;
+  --color-brand-900: #18437e;
+  --color-brand-950: #102a52;
 }
 
 :root {
@@ -12,9 +25,9 @@
 
 body {
   background:
-    radial-gradient(1100px 560px at 85% -8%, rgba(224, 231, 255, 0.85) 0%, transparent 55%),
-    radial-gradient(900px 480px at -10% 8%, rgba(237, 233, 254, 0.8) 0%, transparent 50%),
-    #f5f6fb;
+    radial-gradient(1100px 560px at 85% -8%, rgba(219, 237, 255, 0.85) 0%, transparent 55%),
+    radial-gradient(900px 480px at -10% 8%, rgba(224, 242, 254, 0.8) 0%, transparent 50%),
+    #f4f8fd;
   color: #0f172a;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -22,7 +35,7 @@ body {
 }
 
 ::selection {
-  background: #c7d2fe;
+  background: #bfe0ff;
 }
 
 .scroll-thin::-webkit-scrollbar {

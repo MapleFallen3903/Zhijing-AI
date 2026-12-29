@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 const UPDATED_AT = "2026 年 12 月 29 日";
 
-const linkCls = "mx-0.5 font-medium text-indigo-600 hover:text-indigo-700";
+const linkCls = "mx-0.5 font-medium text-brand-600 hover:text-brand-700";
 const strongCls = "font-semibold text-slate-800";
 const listCls = "list-disc space-y-1.5 pl-5 marker:text-slate-300";
 

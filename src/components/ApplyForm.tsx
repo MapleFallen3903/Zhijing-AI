@@ -58,7 +58,7 @@ export default function ApplyForm() {
           审核通过后，管理员会发放知径 Android 客户端安装包与内测账号，请保持联系方式畅通。
         </p>
         <div className="mt-6">
-          <Link href="/" className="text-sm font-medium text-indigo-600 transition hover:text-indigo-700">
+          <Link href="/" className="text-sm font-medium text-brand-600 transition hover:text-brand-700">
             ← 返回首页
           </Link>
         </div>
@@ -130,7 +130,7 @@ export default function ApplyForm() {
 
       <p className="text-center text-xs leading-relaxed text-slate-400">
         提交即表示你同意我们按
-        <Link href="/privacy" className="mx-0.5 text-slate-500 underline underline-offset-2 transition hover:text-indigo-600">
+        <Link href="/privacy" className="mx-0.5 text-slate-500 underline underline-offset-2 transition hover:text-brand-600">
           《隐私政策》
         </Link>
         使用上述信息用于内测资格审核与联系。

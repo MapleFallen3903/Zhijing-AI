@@ -11,7 +11,7 @@ export default function EmailReveal({ label = "联系管理员" }: { label?: str
   const [email, setEmail] = useState("");
   if (email) {
     return (
-      <a href={`mailto:${email}`} className="inline-flex items-center gap-1 font-medium text-indigo-600 transition hover:text-indigo-700">
+      <a href={`mailto:${email}`} className="inline-flex items-center gap-1 font-medium text-brand-600 transition hover:text-brand-700">
         <Mail size={13} />
         {email}
       </a>
@@ -21,7 +21,7 @@ export default function EmailReveal({ label = "联系管理员" }: { label?: str
     <button
       type="button"
       onClick={() => setEmail(`${USER.join("")}@${DOMAIN.join(".")}`)}
-      className="inline-flex cursor-pointer items-center gap-1 transition hover:text-indigo-600"
+      className="inline-flex cursor-pointer items-center gap-1 transition hover:text-brand-600"
     >
       <Mail size={13} />
       {label}（点击显示邮箱）

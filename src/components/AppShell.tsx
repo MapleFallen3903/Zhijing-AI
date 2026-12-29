@@ -50,9 +50,9 @@ export default function AppShell({ user, children }: { user: SessionUser; childr
                 active ? "bg-white/10 font-medium text-white" : "text-slate-400 hover:bg-white/5 hover:text-slate-200"
               }`}
             >
-              <Icon size={18} className={active ? "text-indigo-300" : "text-slate-500 group-hover:text-slate-300"} />
+              <Icon size={18} className={active ? "text-brand-300" : "text-slate-500 group-hover:text-slate-300"} />
               {it.label}
-              {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-indigo-400" />}
+              {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-400" />}
             </Link>
           );
         })}
@@ -67,7 +67,7 @@ export default function AppShell({ user, children }: { user: SessionUser; childr
       </nav>
       <div className="m-3 rounded-2xl bg-white/5 p-3">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-400 to-violet-500 text-sm font-semibold text-white">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-sky-500 text-sm font-semibold text-white">
             {user.displayName.slice(0, 1)}
           </span>
           <div className="min-w-0 flex-1">
@@ -102,14 +102,14 @@ export default function AppShell({ user, children }: { user: SessionUser; childr
         </button>
       </header>
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 bg-gradient-to-b from-[#17153a] via-[#131129] to-[#0f1226] lg:block">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 bg-gradient-to-b from-[#0f2346] via-[#0c1b38] to-[#0a152c] lg:block">
         {sidebar}
       </aside>
 
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-64 max-w-[80vw] bg-gradient-to-b from-[#17153a] via-[#131129] to-[#0f1226] shadow-2xl">
+          <aside className="absolute inset-y-0 left-0 w-64 max-w-[80vw] bg-gradient-to-b from-[#0f2346] via-[#0c1b38] to-[#0a152c] shadow-2xl">
             <button
               onClick={() => setOpen(false)}
               className="absolute right-3 top-4 z-10 rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"

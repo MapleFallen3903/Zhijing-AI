@@ -58,14 +58,14 @@ export default function AuthForm() {
   return (
     <div className="flex min-h-screen">
       {/* 左侧品牌区 */}
-      <div className="relative hidden w-[44%] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#17153a] via-[#1b1850] to-[#2a1d6b] p-10 text-white lg:flex">
-        <div className="pointer-events-none absolute -left-20 top-1/3 h-72 w-72 rounded-full bg-indigo-500/30 blur-3xl" />
-        <div className="pointer-events-none absolute -right-16 bottom-10 h-72 w-72 rounded-full bg-fuchsia-500/20 blur-3xl" />
+      <div className="relative hidden w-[44%] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0d1f3f] via-[#123163] to-[#1a4f9c] p-10 text-white lg:flex">
+        <div className="pointer-events-none absolute -left-20 top-1/3 h-72 w-72 rounded-full bg-brand-500/30 blur-3xl" />
+        <div className="pointer-events-none absolute -right-16 bottom-10 h-72 w-72 rounded-full bg-sky-400/20 blur-3xl" />
         <Link href="/" className="relative">
           <Brand dark />
         </Link>
         <div className="relative">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-indigo-100">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-brand-100">
             <Sparkles size={13} />
             知径 · 平台管理后台
           </span>
@@ -76,7 +76,7 @@ export default function AuthForm() {
           </h2>
           <ul className="mt-8 space-y-3.5">
             {PERKS.map((p) => (
-              <li key={p} className="flex items-center gap-2.5 text-sm text-indigo-100">
+              <li key={p} className="flex items-center gap-2.5 text-sm text-brand-100">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/10">
                   <ArrowRight size={13} />
                 </span>
@@ -85,7 +85,7 @@ export default function AuthForm() {
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-indigo-200/70">© 2026 知径 · AI 学习规划与辅导平台</p>
+        <p className="relative text-xs text-brand-200/70">© 2026 知径 · AI 学习规划与辅导平台</p>
       </div>
 
       {/* 右侧表单区 */}
@@ -99,11 +99,11 @@ export default function AuthForm() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">管理员登录</h1>
           <p className="mt-1.5 text-sm text-slate-500">输入平台管理员账号，进入管理后台</p>
 
-          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/70 px-4 py-3.5 text-sm text-indigo-800">
+          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-brand-100 bg-brand-50/70 px-4 py-3.5 text-sm text-brand-800">
             <CircleAlert size={18} className="mt-0.5 shrink-0" />
             <div>
               网页端仅保留产品介绍与管理后台。
-              <div className="mt-1 text-xs leading-relaxed text-indigo-700/80">
+              <div className="mt-1 text-xs leading-relaxed text-brand-700/80">
                 学生 / 家长 / 老师请使用知径 Android 客户端登录学习，网页端不提供学习功能。
               </div>
             </div>
@@ -149,11 +149,11 @@ export default function AuthForm() {
 
           <p className="mt-4 text-center text-xs leading-relaxed text-slate-400">
             登录即表示你已阅读并同意
-            <Link href="/terms" className="mx-0.5 text-slate-500 underline underline-offset-2 transition hover:text-indigo-600">
+            <Link href="/terms" className="mx-0.5 text-slate-500 underline underline-offset-2 transition hover:text-brand-600">
               《用户协议》
             </Link>
             与
-            <Link href="/privacy" className="mx-0.5 text-slate-500 underline underline-offset-2 transition hover:text-indigo-600">
+            <Link href="/privacy" className="mx-0.5 text-slate-500 underline underline-offset-2 transition hover:text-brand-600">
               《隐私政策》
             </Link>
           </p>
