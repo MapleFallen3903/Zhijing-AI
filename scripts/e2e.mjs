@@ -30,6 +30,7 @@ class Client {
     const headers = {};
     if (this.cookie && !opts.noCookie) headers.Cookie = this.cookie;
     if (opts.bearer) headers.Authorization = `Bearer ${opts.bearer}`;
+    if (opts.xff) headers["X-Forwarded-For"] = opts.xff;
     let payload;
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
@@ -945,6 +946,42 @@ async function main() {
     check("退出登录成功", out.status === 200, out.status);
     const after = await stu.get("/api/stats");
     check("退出后会话失效（401）", after.status === 401, after.status);
+  }
+
+  // ---------- 登录失败限流 ----------
+  section("登录失败限流：同一来源对同一账号连续输错密码后暂时锁定");
+  {
+    const limUser = "stu_" + suffix;
+    const limPass = "pass123456";
+    const ipA = "203.0.113.77";
+    const ipB = "203.0.113.78";
+    const ipC = "203.0.113.79";
+    const tryLogin = (xff, u, p) => new Client().req("POST", "/api/auth/login", { username: u, password: p }, { xff });
+
+    const f1 = await tryLogin(ipA, limUser, "wrongpass");
+    check("输错密码返回 401 与统一提示", f1.status === 401 && f1.data.error === "用户名或密码错误", f1.data);
+    for (let i = 0; i < 4; i++) await tryLogin(ipA, limUser, "wrongpass");
+    const locked = await tryLogin(ipA, limUser, limPass);
+    check(
+      "同一 IP 对同一账号连续失败 5 次后被暂时锁定（429，正确密码也被拒）",
+      locked.status === 429 && String(locked.data.error).includes("登录失败次数过多"),
+      { status: locked.status, data: locked.data }
+    );
+    const otherIp = await tryLogin(ipB, limUser, limPass);
+    check("换一个 IP 仍可用正确密码登录（锁定只针对该来源）", otherIp.status === 200 && otherIp.data.ok === true, otherIp.status);
+    const otherUser = await tryLogin(ipA, "other_" + suffix, limPass);
+    check("同一 IP 换账号登录不受影响（同网络其他用户不会被连坐）", otherUser.status === 200 && otherUser.data.ok === true, otherUser.status);
+
+    await tryLogin(ipC, limUser, "wrongpass");
+    await tryLogin(ipC, limUser, "wrongpass");
+    const okC = await tryLogin(ipC, limUser, limPass);
+    const afterClear = [];
+    for (let i = 0; i < 4; i++) afterClear.push(await tryLogin(ipC, limUser, "wrongpass"));
+    check(
+      "登录成功后失败计数清零（之后再错 4 次仍未锁定）",
+      okC.status === 200 && afterClear.every((r) => r.status === 401),
+      { okC: okC.status, after: afterClear.map((r) => r.status) }
+    );
   }
 
   console.log(`\n========== 结果：通过 ${passed} 项，失败 ${failed} 项 ==========`);
