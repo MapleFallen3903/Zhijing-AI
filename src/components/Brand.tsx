@@ -1,11 +1,14 @@
-import { Compass } from "lucide-react";
-
-export function LogoMark({ className = "h-9 w-9", iconSize = 18 }: { className?: string; iconSize?: number }) {
+export function LogoMark({ className = "h-9 w-9" }: { className?: string }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-[#3291FF] text-white shadow-md shadow-blue-500/25 ${className}`}
     >
-      <Compass size={iconSize} strokeWidth={2.2} />
+      <svg viewBox="0 0 32 32" className="h-full w-full" fill="none" aria-hidden="true">
+        <path d="M8.1 22.9L15.9 13.55L23.5 7.8" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="8.1" cy="22.9" r="2.45" fill="currentColor" />
+        <circle cx="15.9" cy="13.55" r="3" fill="currentColor" />
+        <circle cx="23.5" cy="7.8" r="2.45" fill="currentColor" />
+      </svg>
     </span>
   );
 }
