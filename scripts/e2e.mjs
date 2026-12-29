@@ -343,9 +343,35 @@ async function main() {
   }
 
   // ---------- 错题本 ----------
-  section("错题本：AI 分析、复习曲线、删除");
+  section("错题本：拍照识别、AI 分析、复习曲线、删除");
   let mistakeId = 0;
   {
+    const tinyPng =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const ocr = await stu.post("/api/mistakes/ocr", { image: tinyPng });
+    check(
+      "拍照识别（OCR）返回科目与题目文字（LaTeX 原样保留）",
+      ocr.status === 200 &&
+        ocr.data.ok === true &&
+        ocr.data.subject === "数学" &&
+        typeof ocr.data.question === "string" &&
+        ocr.data.question.startsWith("7. 已知函数") &&
+        ocr.data.question.includes("\\frac{1}{2}") &&
+        !ocr.data.question.includes("科目"),
+      ocr.data
+    );
+    const ocrRaw = await stu.post("/api/mistakes/ocr", { image: tinyPng.split(",")[1] });
+    check("OCR 支持不带 data URL 前缀的纯 Base64", ocrRaw.status === 200 && ocrRaw.data.ok === true, ocrRaw.data);
+    const ocrNoImg = await stu.post("/api/mistakes/ocr", {});
+    check("OCR 缺图片返回 400", ocrNoImg.status === 400 && ocrNoImg.data.error === "请上传题目图片", ocrNoImg.data);
+    const ocrGif = await stu.post("/api/mistakes/ocr", { image: "data:image/gif;base64," + tinyPng.split(",")[1] });
+    check("OCR 不支持的图片格式返回 400", ocrGif.status === 400 && ocrGif.data.error === "仅支持 JPG、PNG、WebP 格式的图片", ocrGif.data);
+    const ocrBad = await stu.post("/api/mistakes/ocr", { image: "not base64 !!!" });
+    check("OCR 非法 Base64 返回 400", ocrBad.status === 400 && ocrBad.data.error === "图片数据格式不正确", ocrBad.data);
+    const ocrBig = await stu.post("/api/mistakes/ocr", { image: "A".repeat(6 * 1024 * 1024 + 4) });
+    check("OCR 图片过大返回 400", ocrBig.status === 400 && ocrBig.data.error === "图片过大，请压缩后再试", ocrBig.data);
+    const ocrAnon = await anon.post("/api/mistakes/ocr", { image: tinyPng });
+    check("OCR 未登录返回 401", ocrAnon.status === 401, ocrAnon.status);
     const an = await stu.post("/api/mistakes/analyze", { subject: "数学", question: "已知 f(x)=x^2-2x，求单调区间", myAnswer: "递减区间 (1,+∞)", correctAnswer: "递减 (-∞,1)，递增 (1,+∞)" });
     check("AI 分析错题返回结构化结果", an.status === 200 && an.data.result && an.data.result.errorReason && an.data.result.analysis && an.data.result.knowledgePoints.length > 0 && an.data.result.variant && an.data.result.variant.stem, an.data);
     const result = an.data.result;

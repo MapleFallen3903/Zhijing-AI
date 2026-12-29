@@ -3,9 +3,13 @@ import { todayStr } from "./dates";
 import { getDailyTokenLimit } from "./platform";
 import type { AIConfigPublic } from "./types";
 
+export type AIContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 export interface AIMessage {
   role: "system" | "user" | "assistant";
-  content: string;
+  content: string | AIContentPart[];
 }
 
 export interface AIConfig {
@@ -161,7 +165,19 @@ function estimateTokens(text: string): number {
 
 function estimateMessages(messages: AIMessage[]): number {
   let n = 0;
-  for (const m of messages) n += 4 + estimateTokens(typeof m.content === "string" ? m.content : JSON.stringify(m.content));
+  for (const m of messages) {
+    if (typeof m.content === "string") {
+      n += 4 + estimateTokens(m.content);
+      continue;
+    }
+    let text = "";
+    let images = 0;
+    for (const part of m.content) {
+      if (part.type === "text") text += part.text;
+      else images++;
+    }
+    n += 4 + estimateTokens(text) + images * 800;
+  }
   return n;
 }
 

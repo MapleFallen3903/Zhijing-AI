@@ -99,6 +99,30 @@ export function tutorSystemPrompt(profile: StudyProfile | null, grade: string, s
   return lines.join("\n");
 }
 
+export function mistakeOcrMessages(imageDataUrl: string): AIMessage[] {
+  const sys = `你是一名题目识别助手，负责把学生拍摄的题目图片转成错题本可以使用的文字。只输出识别结果，不要解题，不要输出 Markdown 代码块、JSON 或任何解释。`;
+  const user = `请识别这张图片中的题目，严格按下面的格式输出（第一行是科目，第二行是题目标记，从第三行开始是识别出的题目文字）：
+
+科目：<从 语文、数学、英语、物理、化学、生物、政治、历史、地理 中选出最可能的科目，只写科目名称；无法判断写「无」>
+题目：
+<识别出的题目文字，可多行>
+
+要求：
+1. 完整、准确地识别图片中的题目文字，保留题号和换行；图片中有多道题时，题与题之间用空行分隔。
+2. 数学、物理、化学公式用 LaTeX 表示：行内公式用 $...$ 包裹（如 $f(x)=x^2-4x+3$、$\\frac{1}{2}$、$\\sqrt{3}$、$\\angle ABC=30^\\circ$、$v_0$），独立成行的公式用 $$...$$；普通文字不要用 LaTeX 包裹。
+3. 只做文字识别：不要解题、不要补全、不要添加图片中没有的内容；看不清或无法识别的地方用 □ 代替；图片里没有题目时，题目部分留空。`;
+  return [
+    { role: "system", content: sys },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: user },
+        { type: "image_url", image_url: { url: imageDataUrl } },
+      ],
+    },
+  ];
+}
+
 export function mistakeMessages(input: { subject: string; question: string; myAnswer: string; correctAnswer: string }): AIMessage[] {
   const sys = `你是一名经验丰富的高中${input.subject}老师，擅长错题归因诊断和针对性讲解。${JSON_ONLY}`;
   const user = `请分析下面这道错题：

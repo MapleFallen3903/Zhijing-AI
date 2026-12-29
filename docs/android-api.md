@@ -1024,6 +1024,64 @@ AI 辅导回复除 Markdown 与 LaTeX 外，还可能出现两类**图形代码�
 
 - `today` 为服务端"今天"，用于判断哪些错题到期（`!mastered && nextReviewAt <= today`）。
 
+#### `POST /api/mistakes/ocr` — 拍照 / 图库识别题目（OCR，生成错题）
+
+把学生拍摄或从相册选择的题目图片识别成文字，用于在「添加错题」时自动生成题目内容。
+
+- **不会写库**：识别结果由客户端填入新增错题表单，用户核对、修改后调用 `POST /api/mistakes` 保存；拿到 `question` 后也可以接着调用 `POST /api/mistakes/analyze` 补全错因、解析、知识点和变式题。
+- 走平台统一 AI 服务，计入用户每日 AI 用量；429 / 503 同 AI 通用错误（见 2.3）。
+- 正常 2～5 秒返回（服务端等待 AI 最长约 180 秒）；请求体比普通接口大，客户端读超时建议 ≥ 60 秒。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `image` | string | 是 | 题目图片的 Base64。可带 `data:image/jpeg;base64,` 前缀，不带前缀时按 `image/jpeg` 处理。支持 JPG / JPEG / PNG / WebP；Base64 长度 ≤ 6,000,000 字符（解码后约 4.5MB），超出见下表错误码 |
+
+- **客户端压缩建议**：拍完 / 选完图后先压缩再上传——长边缩放到 ≤ 1280 像素、JPEG 质量 80（通常 100～400KB）：题目仍清晰，上传快、识别快、AI 消耗也更少。Base64 用标准编码（Android `Base64.NO_WRAP`）。
+- 识别使用平台已配置的混元模型（本身支持图片输入），客户端不需要也不应该配置任何 AI 参数。
+
+```json
+{
+  "image": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD..."
+}
+```
+
+**成功响应 200**
+
+```json
+{
+  "ok": true,
+  "subject": "数学",
+  "question": "7. 已知函数 $f(x)=x^2-4x+3$，求 $f(x)$ 在区间 $[0,3]$ 上的最大值和最小值。"
+}
+```
+
+- `question`：识别出的题目文字（≤4000 字），公式用 LaTeX（`$...$` / `$$...$$`，与聊天回复一致，可直接交给 Markdown + LaTeX 渲染）；图片里有多道题时以空行分隔，保留题号。
+- `subject`：AI 推测的科目（`SUBJECTS` 之一，用于预选科目选择器）；判断不了时为 `""`，客户端应让用户自行选择。
+- 只做文字识别，不解题；看不清的字以 `□` 占位；图片里没有题目时返回 400 `未能识别出题目文字，请换一张更清晰的图片重试`。
+
+**错误**
+
+| HTTP | `error` | 说明 |
+| --- | --- | --- |
+| 400 | `请上传题目图片` | `image` 为空 |
+| 400 | `仅支持 JPG、PNG、WebP 格式的图片` | 不支持的图片格式 |
+| 400 | `图片数据格式不正确` | 不是合法的 Base64 |
+| 400 | `图片过大，请压缩后再试` | 超过大小上限 |
+| 400 | `未能识别出题目文字，请换一张更清晰的图片重试` | 图片里没有识别到题目 |
+| 401 / 403 | 同通用错误 | 未登录 / 非学生账号 |
+| 429 / 503 | 同 AI 通用错误 | 含 `今日 AI 用量已达上限，明天 0 点后自动恢复` |
+| 502 | `AI 识别失败，请重试` 等 | AI 调用异常兜底 |
+
+**「添加错题」页客户端建议（拍照 / 图库）**
+
+- 入口：在「添加错题」页题目输入框上方放「拍照识别」「从相册选择」两个按钮。
+- 拍照：`ActivityResultContracts.TakePicture`（拍照到 FileProvider 临时文件，清晰度比缩略图高）；相册：`ActivityResultContracts.PickVisualMedia`（系统照片选择器，Android 13+ 无需存储权限；低版本可退回 `GetContent`）。
+- 流程：选图 → 压缩（长边 ≤ 1280、JPEG 80）→ 显示图片预览与"识别中…"加载态（按钮防抖，避免重复上传消耗用量）→ `POST /api/mistakes/ocr` → 把 `question` 填入题目输入框、`subject` 预选到科目选择器 → 用户核对、修改后正常保存（`POST /api/mistakes`，可先点「AI 分析」走 `POST /api/mistakes/analyze`）。
+- 失败处理：保留原图，提示错误文案并允许「重新拍照 / 重新选图」或直接手动输入；不要因为识别失败丢掉用户已填的其他字段。
+- 图片只随本次请求发送，服务端不保存；预览展示本地压缩后的图片即可。
+
 #### `POST /api/mistakes` — 手动新增错题
 
 **请求体**
@@ -1353,6 +1411,7 @@ class AuthInterceptor(private val tokenProvider: () -> String?) : Interceptor {
 | --- | --- |
 | 普通接口（列表、详情、提交任务、打卡等） | `connectTimeout 15s`、`readTimeout 20s` |
 | AI 生成类：`plans/generate`、`mistakes/analyze`、`quizzes/generate`、`quizzes/{id}/submit` | `readTimeout ≥ 180s`（服务端最长等待 AI 约 180s） |
+| 错题 OCR：`mistakes/ocr` | `readTimeout ≥ 60s`（正常 2～5 秒，服务端最多等待 AI 约 180s） |
 | AI 生成类：`reports/generate`、`mentor/.../advice` | `readTimeout ≥ 300s`（服务端最长等待 AI 约 300s） |
 | 流式聊天 `chats/{id}/messages` | `readTimeout ≥ 120s`（按分片间隔计时）、`callTimeout` 不设或 ≥ 300s |
 
@@ -1371,7 +1430,7 @@ class AuthInterceptor(private val tokenProvider: () -> String?) : Interceptor {
 - AI 辅导回复还可能出现 `plot`（函数图像 JSON 规格）和 `svg`（受力分析图等示意图）两类图形代码块，见 [6.6 辅导回复中的图形代码块](#辅导回复中的图形代码块plot--svg)；请交给图形组件渲染，暂不支持时按普通代码文本展示即可，不要丢弃。
 - 日期：服务端"今天"是服务器本地日期（北京时间）。`last7` 等由服务端计算好并带 `label`（"今天" / "周一"…），可直接展示；时间戳用 `createdAt` 等转本地时区格式化。
 - 测验未提交时题干里 `answer` / `explanation` 为空是正常的（服务端防作弊），提交后再展示解析。
-- 图片目前没有头像上传等能力（无用户头像字段）。
+- 图片上传目前只有错题 OCR 接口（`POST /api/mistakes/ocr`，Base64 随请求发送，服务端不保存图片）；没有头像等其他上传能力（无用户头像字段）。
 
 ### 9.5 明文 HTTP 调试（仅调试）
 

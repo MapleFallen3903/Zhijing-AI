@@ -255,6 +255,12 @@ $$f'(x) = 2ax + b$$
 
 function classify(messages) {
   const text = messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n");
+  if (text.includes("题目识别助手")) {
+    return {
+      kind: "ocr",
+      content: "科目：数学\n题目：\n7. 已知函数 $f(x)=x^2-4x+3$，求 $f(x)$ 在区间 $[0,3]$ 上的最大值和最小值，并求 $\\frac{1}{2}$ 的值。",
+    };
+  }
   if (text.includes("weekly_template")) return { kind: "plan", content: buildPlan(text) };
   if (text.includes('"error_reason"')) return { kind: "mistake", content: buildMistakeAnalysis(text) };
   if (text.includes("single_choice") && text.includes('"questions"')) return { kind: "quiz", content: buildQuiz(text) };
