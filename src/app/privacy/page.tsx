@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "知径隐私政策：我们收集哪些信息、如何使用与存储、与第三方 AI 模型服务的共享、未成年人个人信息保护及你的权利。",
 };
 
-const UPDATED_AT = "2026 年 12 月 28 日";
+const UPDATED_AT = "2026 年 12 月 29 日";
 
 const linkCls = "mx-0.5 font-medium text-indigo-600 hover:text-indigo-700";
 const strongCls = "font-semibold text-slate-800";
@@ -41,8 +41,11 @@ export default function PrivacyPage() {
           <li>
             <strong className={strongCls}>用量信息：</strong>AI 调用的时间、次数与 Token 用量，用于用量额度管理与平台统计。
           </li>
+          <li>
+            <strong className={strongCls}>内测申请信息（仅当你主动提交内测资格申请时）：</strong>你填写的昵称、希望使用的用户名和联系方式（如邮箱、QQ、微信或手机号），仅用于内测资格审核及联系你发放安装包与账号，不会公开展示。
+          </li>
         </ul>
-        <p>我们不会收集你的身份证号、手机号、地理位置、通讯录、相册等与本服务无关的个人信息，也不会要求你提供任何 AI 接口密钥。</p>
+        <p>除你主动提交内测申请时填写的联系方式外，我们不会收集你的身份证号、地理位置、通讯录、相册等与本服务无关的个人信息，也不会要求你提供任何 AI 接口密钥。</p>
       </LegalSection>
 
       <LegalSection index={2} title="我们如何使用这些信息">

@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, CircleAlert, RefreshCw, Save, Settings, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { Check, CircleAlert, ClipboardList, RefreshCw, Save, Settings, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { api } from "@/lib/client";
 import { AI_PRESETS } from "@/lib/aiPresets";
 import { GRADES } from "@/lib/subjects";
 import type { AIConfigPublic } from "@/lib/types";
-import { btnPrimary, btnSecondary, cardCls, inputCls, labelCls } from "@/lib/styles";
+import { btnDanger, btnPrimary, btnSecondary, btnSecondarySm, cardCls, inputCls, labelCls } from "@/lib/styles";
 import { ErrorBanner, LoadingBlock, PageHeader, Spinner, SuccessBanner } from "@/components/ui";
 
 interface AdminUserRow {
@@ -29,6 +29,15 @@ interface AdminOverview {
   ai: AIConfigPublic;
   totals: { users: number; activeToday: number; todayCalls: number; todayTokens: number; d30Calls: number; d30Tokens: number };
   users: AdminUserRow[];
+}
+
+interface BetaApplicationRow {
+  id: number;
+  nickname: string;
+  username: string;
+  contact: string;
+  status: "pending" | "done";
+  createdAt: string;
 }
 
 function fmt(n: number): string {
@@ -69,6 +78,12 @@ export default function AdminPage() {
   const [createMsg, setCreateMsg] = useState("");
   const [createErr, setCreateErr] = useState("");
 
+  // 内测申请
+  const [apps, setApps] = useState<BetaApplicationRow[]>([]);
+  const [appBusy, setAppBusy] = useState<number | null>(null);
+  const [appErr, setAppErr] = useState("");
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
   const applyOverview = useCallback((d: AdminOverview) => {
     setOv(d);
     setBaseUrl(d.ai.baseUrl || "");
@@ -78,16 +93,26 @@ export default function AdminPage() {
   }, []);
 
   const refresh = useCallback(async () => {
-    const d = await api<AdminOverview>("/api/admin/overview");
+    const [d, a] = await Promise.all([
+      api<AdminOverview>("/api/admin/overview"),
+      api<{ applications: BetaApplicationRow[] }>("/api/admin/applications"),
+    ]);
     applyOverview(d);
+    setApps(a.applications);
   }, [applyOverview]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const d = await api<AdminOverview>("/api/admin/overview");
-        if (!cancelled) applyOverview(d);
+        const [d, a] = await Promise.all([
+          api<AdminOverview>("/api/admin/overview"),
+          api<{ applications: BetaApplicationRow[] }>("/api/admin/applications"),
+        ]);
+        if (!cancelled) {
+          applyOverview(d);
+          setApps(a.applications);
+        }
       } catch (e) {
         if (!cancelled) setError((e as Error).message);
       } finally {
@@ -221,6 +246,55 @@ export default function AdminPage() {
       setCreateErr((e as Error).message);
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function setAppStatus(id: number, status: "pending" | "done") {
+    setAppErr("");
+    setAppBusy(id);
+    try {
+      const res = await api<{ ok: boolean; applications: BetaApplicationRow[] }>("/api/admin/applications", {
+        method: "PATCH",
+        json: { id, status },
+      });
+      setApps(res.applications);
+    } catch (e) {
+      setAppErr((e as Error).message);
+    } finally {
+      setAppBusy(null);
+    }
+  }
+
+  async function deleteApp(id: number) {
+    if (!window.confirm("确定删除这条内测申请吗？删除后不可恢复。")) return;
+    setAppErr("");
+    setAppBusy(id);
+    try {
+      await api(`/api/admin/applications?id=${id}`, { method: "DELETE" });
+      setApps((prev) => prev.filter((a) => a.id !== id));
+    } catch (e) {
+      setAppErr((e as Error).message);
+    } finally {
+      setAppBusy(null);
+    }
+  }
+
+  function fillIssueForm(app: BetaApplicationRow) {
+    setNewUsername(app.username);
+    setNewName(app.nickname.slice(0, 20));
+    setCreateMsg("");
+    setCreateErr("");
+    document.getElementById("admin-issue")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.setTimeout(() => document.getElementById("ad-new-username")?.focus(), 350);
+  }
+
+  async function copyContact(app: BetaApplicationRow) {
+    try {
+      await navigator.clipboard.writeText(app.contact);
+      setCopiedId(app.id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === app.id ? null : cur)), 1500);
+    } catch {
+      setAppErr("复制失败，请手动选择联系方式复制");
     }
   }
 
@@ -487,8 +561,87 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* 内测发号 */}
+        {/* 内测申请 */}
         <div className={`${cardCls} p-5 sm:p-6`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                <ClipboardList size={17} />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">内测申请</h2>
+                <p className="text-xs text-slate-400">官网「申请内测资格」提交的申请会显示在这里：审核后按联系方式联系对方，再点「填入发号」创建账号</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+              待处理 {apps.filter((a) => a.status === "pending").length} 条 · 共 {apps.length} 条
+            </span>
+          </div>
+
+          {appErr && (
+            <div className="mt-4">
+              <ErrorBanner message={appErr} />
+            </div>
+          )}
+
+          {apps.length === 0 ? (
+            <p className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center text-sm text-slate-400">
+              还没有收到内测申请。官网首页点击「申请内测资格」提交后，会出现在这里。
+            </p>
+          ) : (
+            <div className="mt-5 space-y-3">
+              {apps.map((a) => (
+                <div key={a.id} className="rounded-2xl border border-slate-100 bg-slate-50/60 px-4 py-3.5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-900">{a.nickname}</span>
+                        <span className="text-xs text-slate-400">希望用户名 @{a.username}</span>
+                        {a.status === "pending" ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700">待处理</span>
+                        ) : (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">已处理</span>
+                        )}
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+                        <span className="text-xs text-slate-400">联系方式</span>
+                        <span className="break-all font-medium text-slate-800">{a.contact}</span>
+                        <button type="button" onClick={() => copyContact(a)} className="cursor-pointer text-xs text-indigo-600 transition hover:text-indigo-700">
+                          {copiedId === a.id ? "已复制" : "复制"}
+                        </button>
+                      </div>
+                      <div className="mt-1 text-xs text-slate-400">
+                        提交于 {new Date(a.createdAt).toLocaleString("zh-CN", { hour12: false })}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" onClick={() => fillIssueForm(a)} className={btnSecondarySm}>
+                        填入发号
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAppStatus(a.id, a.status === "pending" ? "done" : "pending")}
+                        disabled={appBusy === a.id}
+                        className={btnSecondarySm}
+                      >
+                        {a.status === "pending" ? "标记已处理" : "恢复待处理"}
+                      </button>
+                      <button type="button" onClick={() => deleteApp(a.id)} disabled={appBusy === a.id} className={btnDanger}>
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="mt-3 text-xs leading-relaxed text-slate-400">
+            申请信息只对管理员可见；审核后通过联系方式联系对方，确认后点「填入发号」自动填好用户名和昵称，设置初始密码并创建账号即可。
+          </p>
+        </div>
+
+        {/* 内测发号 */}
+        <div id="admin-issue" className={`${cardCls} scroll-mt-24 p-5 sm:p-6`}>
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
               <UserPlus size={17} />

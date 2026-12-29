@@ -15,11 +15,13 @@ import {
   Smartphone,
   Sparkles,
   TrendingUp,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { ANDROID_APP } from "@/lib/appDownload";
 import { Brand } from "@/components/Brand";
+import EmailReveal from "@/components/EmailReveal";
 import { btnPrimaryLg, btnPrimarySm, btnSecondaryLg, cardCls } from "@/lib/styles";
 
 const FEATURES = [
@@ -69,7 +71,7 @@ const MOCK_TASKS = [
 const DOWNLOAD_POINTS = [
   "专为高中生设计的轻量应用，碎片时间也能学",
   "AI 能力由平台统一提供，无需配置任何参数",
-  "内测账号由平台管理员统一发放，登录即用",
+  "内测资格可在线申请，审核后由管理员发放账号，登录即用",
 ];
 
 const DOWNLOAD_STEPS = [
@@ -97,6 +99,7 @@ export default async function LandingPage() {
           </Link>
           <nav className="hidden items-center gap-7 text-sm text-slate-600 md:flex">
             <a href="#download" className="transition hover:text-indigo-600">下载 App</a>
+            <Link href="/apply" className="transition hover:text-indigo-600">申请内测</Link>
             <a href="#features" className="transition hover:text-indigo-600">核心功能</a>
             <a href="#how" className="transition hover:text-indigo-600">使用流程</a>
             <a href="#roles" className="transition hover:text-indigo-600">双端协同</a>
@@ -136,19 +139,23 @@ export default async function LandingPage() {
             <p className="mt-6 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
               知径根据你的年级、目标和薄弱科目，用 AI 生成全程学习计划，并在每一天陪你答疑、复盘错题、追踪学情——像一位 24 小时在线的私人教研团队。
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <a href="#download" className={btnPrimaryLg}>
                 <Download size={18} />
                 下载 Android 客户端
                 <ArrowRight size={17} />
               </a>
-              <a href="#how" className={btnSecondaryLg}>
-                <Smartphone size={17} />
+              <Link href="/apply" className={btnSecondaryLg}>
+                <UserPlus size={17} />
+                申请内测资格
+              </Link>
+              <a href="#how" className="inline-flex items-center gap-1 px-1 py-2 text-sm font-medium text-slate-600 transition hover:text-indigo-600">
+                <Smartphone size={16} />
                 了解使用流程
               </a>
             </div>
             <p className="mt-5 text-sm text-slate-500">
-              {hasDownload ? "Android 版已发布" : "Android 版内测中"} · AI 能力由平台统一接入，安装后登录即用，无需任何配置
+              {hasDownload ? "Android 版已发布" : "Android 版内测中，可在线申请内测资格"} · AI 能力由平台统一接入，安装后登录即用，无需任何配置
             </p>
           </div>
 
@@ -242,7 +249,7 @@ export default async function LandingPage() {
                   </li>
                 ))}
               </ul>
-              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                 {hasDownload ? (
                   <a href={ANDROID_APP.downloadUrl} target="_blank" rel="noreferrer" className={btnPrimaryLg}>
                     <Download size={18} />
@@ -254,12 +261,16 @@ export default async function LandingPage() {
                     安装包即将发布
                   </span>
                 )}
-                <span className="text-xs text-slate-400">{versionText}</span>
+                <Link href="/apply" className={btnSecondaryLg}>
+                  <UserPlus size={17} />
+                  申请内测资格
+                </Link>
               </div>
+              <p className="mt-2 text-xs text-slate-400">{versionText}</p>
               <p className="mt-4 text-sm leading-relaxed text-slate-500">
                 {hasDownload
-                  ? "下载遇到问题？请确认手机已允许浏览器安装应用，或联系平台管理员获取帮助。"
-                  : "Android 版正在内测中，安装包即将发布；内测同学请联系平台管理员获取安装包与账号，发布后本页会第一时间开放下载。"}
+                  ? "下载遇到问题？请确认手机已允许浏览器安装应用，或在线提交内测申请，管理员审核后会与你联系。"
+                  : "Android 版正在内测中，安装包即将发布；点击「申请内测资格」填写简单信息，管理员审核后会通过你填写的联系方式发放安装包与账号。"}
               </p>
               <p className="mt-2 text-xs text-slate-400">网页端仅保留产品介绍与管理后台，学习功能请使用知径 Android 客户端。</p>
             </div>
@@ -436,12 +447,16 @@ export default async function LandingPage() {
             <a href="#download" className="transition hover:text-indigo-600">
               下载 App
             </a>
+            <Link href="/apply" className="transition hover:text-indigo-600">
+              申请内测
+            </Link>
             <Link href="/terms" className="transition hover:text-indigo-600">
               用户协议
             </Link>
             <Link href="/privacy" className="transition hover:text-indigo-600">
               隐私政策
             </Link>
+            <EmailReveal label="联系管理员" />
             {isAdmin ? (
               <Link href="/admin" className="transition hover:text-indigo-600">
                 管理后台

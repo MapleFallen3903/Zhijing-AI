@@ -114,6 +114,26 @@ async function main() {
       typeof r.data === "string" && !r.data.includes('href="/register') && !r.data.includes("免费注册") && r.data.includes("Android 客户端")
     );
     check("落地页保留管理员登录入口", typeof r.data === "string" && r.data.includes('href="/login"') && r.data.includes("管理员登录"));
+    check(
+      "落地页包含「申请内测资格」入口（链接到 /apply）且不暴露邮箱明文",
+      typeof r.data === "string" &&
+        r.data.includes('href="/apply"') &&
+        r.data.includes("申请内测资格") &&
+        !r.data.includes("peterpotter3903@qq.com") &&
+        !r.data.includes("peterpotter")
+    );
+    const applyPage = await anon.get("/apply");
+    check(
+      "GET /apply 返回 200（内测资格申请页，含表单字段与隐私提示）",
+      applyPage.status === 200 &&
+        typeof applyPage.data === "string" &&
+        ["申请内测资格", "昵称", "希望使用的用户名", "联系方式", "提交申请", "信息保护"].every((k) => applyPage.data.includes(k)),
+      applyPage.status
+    );
+    check(
+      "申请页不直接暴露管理员邮箱明文（点击后才拼接显示）",
+      typeof applyPage.data === "string" && applyPage.data.includes("显示管理员邮箱") && !applyPage.data.includes("peterpotter")
+    );
     const l = await anon.get("/login");
     check("GET /login 返回 200（管理员登录页）", l.status === 200 && typeof l.data === "string" && l.data.includes("管理员登录"), l.status);
     check(
@@ -150,7 +170,7 @@ async function main() {
     check(
       "/privacy 包含隐私政策关键条款（收集范围、AI 共享、未成年人保护、Cookie、用户权利）",
       typeof privacy.data === "string" &&
-        ["隐私政策", "我们收集哪些信息", "腾讯混元", "Cookie 与登录会话", "未成年人个人信息保护", "未满 14 周岁", "监护人", "你的权利"].every((k) => privacy.data.includes(k))
+        ["隐私政策", "我们收集哪些信息", "腾讯混元", "Cookie 与登录会话", "未成年人个人信息保护", "未满 14 周岁", "监护人", "你的权利", "内测申请信息"].every((k) => privacy.data.includes(k))
     );
     check("首页底部含《用户协议》《隐私政策》链接", typeof r.data === "string" && r.data.includes('href="/terms"') && r.data.includes('href="/privacy"'));
   }
@@ -733,6 +753,117 @@ async function main() {
 
     const on2 = await stu.put("/api/admin/settings", { registrationOpen: true });
     check("内测发号测试结束：重新开放注册", on2.status === 200 && on2.data.settings.registrationOpen === true, on2.data);
+  }
+
+  // ---------- 内测资格申请（官网申请 + 管理后台审核） ----------
+  section("内测资格申请：官网在线申请，管理员在后台审核处理");
+  {
+    const appUser = "apply_" + suffix;
+    const s0 = await anon.post("/api/beta-applications", { nickname: "小测", username: appUser, contact: "QQ 123456789" });
+    check(
+      "未登录访客可提交内测申请",
+      s0.status === 200 && s0.data.ok === true && typeof s0.data.message === "string" && s0.data.message.includes("管理员"),
+      s0.data
+    );
+    check("提交响应不回显联系方式", !JSON.stringify(s0.data).includes("123456789"), s0.data);
+
+    const e1 = await anon.post("/api/beta-applications", { username: appUser, contact: "x@y.com" });
+    check("申请缺昵称返回 400", e1.status === 400 && e1.data.error === "请填写昵称", e1.data);
+    const e2 = await anon.post("/api/beta-applications", { nickname: "小明", username: "ab", contact: "x@y.com" });
+    check("申请非法用户名返回 400", e2.status === 400 && String(e2.data.error).includes("用户名"), e2.data);
+    const e3 = await anon.post("/api/beta-applications", { nickname: "小明", username: "applyx_" + suffix, contact: "" });
+    check("申请缺联系方式返回 400", e3.status === 400 && e3.data.error === "请填写联系方式", e3.data);
+    const e4 = await anon.post("/api/beta-applications", { nickname: "小明", username: "applyx_" + suffix, contact: "a".repeat(101) });
+    check("申请联系方式过长返回 400", e4.status === 400 && String(e4.data.error).includes("联系方式"), e4.data);
+    const e5 = await anon.post("/api/beta-applications", { nickname: "小明", username: "stu_" + suffix, contact: "x@y.com" });
+    check("申请已注册的用户名返回 400", e5.status === 400 && e5.data.error === "该用户名已被使用，请换一个", e5.data);
+    const dup = await anon.post("/api/beta-applications", { nickname: "小测2", username: appUser, contact: "wechat: abc" });
+    check("同一用户名待审核时重复申请返回 400", dup.status === 400 && String(dup.data.error).includes("待审核"), dup.data);
+
+    const honeypot = await anon.post("/api/beta-applications", {
+      nickname: "机器人",
+      username: "bot_" + suffix,
+      contact: "bot@example.com",
+      website: "http://spam.example",
+    });
+    check("蜜罐字段被填写时假装成功（不入库）", honeypot.status === 200 && honeypot.data.ok === true, honeypot.data);
+
+    const laAnon = await anon.get("/api/admin/applications");
+    check("未登录查看内测申请列表返回 401", laAnon.status === 401, laAnon.status);
+    const laStu = await otherStu.get("/api/admin/applications");
+    check("普通学生查看内测申请列表返回 403", laStu.status === 403, laStu.status);
+    const laMen = await men.get("/api/admin/applications");
+    check("家长/老师查看内测申请列表返回 403", laMen.status === 403, laMen.status);
+    const paStu = await otherStu.patch("/api/admin/applications", { id: 1, status: "done" });
+    check("普通学生修改内测申请返回 403", paStu.status === 403, paStu.status);
+    const daAnon = await anon.del("/api/admin/applications?id=1");
+    check("未登录删除内测申请返回 401", daAnon.status === 401, daAnon.status);
+
+    const la = await stu.get("/api/admin/applications");
+    const appRow = (la.data.applications || []).find((a) => a.username === appUser);
+    check(
+      "管理员可查看内测申请列表（含昵称、用户名、联系方式、待处理状态）",
+      la.status === 200 &&
+        appRow &&
+        appRow.nickname === "小测" &&
+        appRow.contact === "QQ 123456789" &&
+        appRow.status === "pending" &&
+        typeof appRow.createdAt === "string",
+      la.data
+    );
+    check("蜜罐提交未写入申请列表", !(la.data.applications || []).some((a) => a.username === "bot_" + suffix), (la.data.applications || []).map((a) => a.username));
+
+    const appId = appRow.id;
+    const p1 = await stu.patch("/api/admin/applications", { id: appId, status: "done" });
+    check(
+      "管理员可将申请标记为已处理",
+      p1.status === 200 && p1.data.ok === true && p1.data.applications.find((a) => a.id === appId)?.status === "done",
+      p1.data
+    );
+    const p2 = await stu.patch("/api/admin/applications", { id: appId, status: "weird" });
+    check("非法申请状态返回 400", p2.status === 400 && String(p2.data.error).includes("状态"), p2.data);
+    const p3 = await stu.patch("/api/admin/applications", { id: appId, status: "pending" });
+    check("管理员可将申请恢复为待处理", p3.status === 200 && p3.data.applications.find((a) => a.id === appId)?.status === "pending", p3.data);
+    const p4 = await stu.patch("/api/admin/applications", { id: 999999, status: "done" });
+    check("修改不存在的申请返回 404", p4.status === 404, p4.data);
+
+    const delUser = "applydel_" + suffix;
+    await anon.post("/api/beta-applications", { nickname: "待删", username: delUser, contact: "tel 13800000000" });
+    const la2 = await stu.get("/api/admin/applications");
+    const delId = (la2.data.applications || []).find((a) => a.username === delUser)?.id;
+    const d1 = await stu.del("/api/admin/applications?id=" + delId);
+    check("管理员可删除内测申请", !!delId && d1.status === 200 && d1.data.ok === true, d1.data);
+    const d2 = await stu.del("/api/admin/applications?id=" + delId);
+    check("重复删除不存在的申请返回 404", d2.status === 404, d2.data);
+    const dBad = await stu.del("/api/admin/applications?id=abc");
+    check("非法申请编号返回 400", dBad.status === 400, dBad.data);
+    const la3 = await stu.get("/api/admin/applications");
+    check(
+      "已删除的申请不再出现在列表中",
+      !(la3.data.applications || []).some((a) => a.id === delId || a.username === delUser),
+      (la3.data.applications || []).map((a) => a.id)
+    );
+    await stu.del("/api/admin/applications?id=" + appId);
+
+    // 同一 IP 10 分钟内最多成功提交 5 条：前面已成功 2 条（appUser、delUser），再成功 3 条后触发限流
+    let rlStatus = 200;
+    let rlErr = "";
+    const rlIds = [];
+    for (let i = 0; i < 5; i++) {
+      const u = `applyrl${i}_${suffix}`;
+      const r = await anon.post("/api/beta-applications", { nickname: "限流" + i, username: u, contact: `rl${i}@example.com` });
+      rlStatus = r.status;
+      if (r.status === 200) {
+        const l = await stu.get("/api/admin/applications");
+        const row = (l.data.applications || []).find((a) => a.username === u);
+        if (row) rlIds.push(row.id);
+      } else {
+        rlErr = String(r.data.error || "");
+        break;
+      }
+    }
+    check("同一 IP 短时间内大量提交触发限流（429）", rlStatus === 429 && rlErr.includes("提交过于频繁"), { rlStatus, rlErr });
+    for (const id of rlIds) await stu.del("/api/admin/applications?id=" + id);
   }
 
   // ---------- 页面路由（登录态 SSR） ----------
