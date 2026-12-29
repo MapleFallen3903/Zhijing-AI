@@ -24,3 +24,6 @@ docker-compose.yml
 deploy
 DEPLOY.md
 README.md
+
+# Android 客户端（独立工程，不参与服务端镜像构建）
+mobile
